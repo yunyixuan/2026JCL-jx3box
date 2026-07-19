@@ -1,0 +1,2885 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JCL日志图表概览</title>
+    <link rel="stylesheet" href="css/style.css">
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+</head>
+<body>
+    <!-- 站内导航占位 -->
+    <div class="site-nav-placeholder">
+        <div class="theme-switcher">
+            <button class="theme-btn active" data-theme="dark" title="深色主题">深色</button>
+            <button class="theme-btn" data-theme="light" title="白色主题">白色</button>
+            <button class="theme-btn" data-theme="pink" title="粉色毛玻璃">粉色</button>
+        </div>
+    </div>
+
+    <!-- 顶部标题栏 -->
+    <div class="header">
+        <h1>JCL 日志图表概览分析</h1>
+        <div class="header-actions">
+            <span id="file-name-display" class="file-name-label"></span>
+            <button class="btn btn-primary" onclick="document.getElementById('file-input').click()">选择文件</button>
+            <button class="btn" onclick="jclApp.exportCSV()" id="btn-export-csv" disabled>导出CSV</button>
+        </div>
+    </div>
+
+    <!-- 文件上传区域 -->
+    <div id="upload-section" class="upload-section">
+        <div class="upload-area" onclick="document.getElementById('file-input').click()" id="upload-area">
+            <div class="upload-icon">&#128193;</div>
+            <div class="upload-text">点击或拖拽选择 .jcl / .jx3dat 文件（支持多选）</div>
+            <div class="upload-hint">文件编码: GBK | 新版日志: 选择全部4个 log_*_*.jx3dat 文件</div>
+        </div>
+        <input type="file" id="file-input" accept=".jcl,.log,.jx3dat" multiple style="display: none" onchange="jclApp.handleFileSelect(event)">
+    </div>
+
+    <!-- 加载遮罩 -->
+    <div id="loading-overlay" class="loading-overlay">
+        <div class="loading-spinner"></div>
+        <div class="loading-text" id="loading-text">正在解析...</div>
+        <div class="loading-progress" id="loading-progress" style="display:none">
+            <div class="loading-progress-bar">
+                <div class="loading-progress-fill" id="loading-progress-fill"></div>
+            </div>
+            <div class="loading-progress-text" id="loading-progress-text"></div>
+        </div>
+    </div>
+
+    <!-- 文件确认对话框 -->
+    <div id="file-confirm-dialog" class="modal-overlay">
+        <div class="modal-dialog">
+            <h3 class="modal-title">确认载入数据</h3>
+            <div class="modal-body">
+                <p>当前数据类型为：<b id="confirm-datatype"></b></p>
+                <p>选择文件：<b id="confirm-filename" class="filename-display"></b></p>
+                <!-- jxdat 专用：多文件列表 -->
+                <div id="confirm-jxdat-section" style="display:none">
+                    <p>已选择的文件：</p>
+                    <ul id="confirm-jxdat-files" class="file-list"></ul>
+                    <button id="btn-add-jxdat" class="btn btn-small btn-outline">追加文件</button>
+                    <p id="confirm-jxdat-hint" class="hint-text" style="display:none"></p>
+                </div>
+                <p id="confirm-reload-hint" class="warning-text" style="display:none">当前已有载入的数据，确认后将覆盖现有数据。</p>
+            </div>
+            <div class="modal-footer">
+                <button id="btn-cancel-load" class="btn btn-outline">取消</button>
+                <button id="btn-confirm-load" class="btn btn-primary">确认载入</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 主内容 -->
+    <div id="main-content" class="main-content">
+        <!-- 顶部伤害统计总表 -->
+        <div class="summary-section">
+            <div class="chart-container">
+                <div id="chart-damage-summary" class="chart-box"></div>
+            </div>
+        </div>
+
+        <!-- 时间线滑块 -->
+        <div class="timeline-section">
+            <div class="chart-container">
+                <div id="chart-timeline" class="chart-box chart-box-timeline"></div>
+                <div class="timeline-hint">拖动滑块 或 拖动滑块两侧 选择时间范围</div>
+            </div>
+        </div>
+
+        <!-- 下方两个页面 -->
+        <div class="pages-section">
+            <div class="tab-nav">
+                <button class="tab-btn active" onclick="jclApp.switchTab('page1')" data-tab="page1">统计图表</button>
+                <button class="tab-btn" onclick="jclApp.switchTab('page10')" data-tab="page10" style="display:none">团队总览</button>
+                <button class="tab-btn" onclick="jclApp.switchTab('page2')" data-tab="page2">角色详情</button>
+                <button class="tab-btn" onclick="jclApp.switchTab('page4')" data-tab="page4">增益显示</button>
+                <button class="tab-btn" onclick="jclApp.switchTab('page5')" data-tab="page5">Boss技能</button>
+                <button class="tab-btn" onclick="jclApp.switchTab('page6')" data-tab="page6">Npc位置</button>
+                <button class="tab-btn" onclick="jclApp.switchTab('page7')" data-tab="page7">玩家装备</button>
+                <button class="tab-btn" onclick="jclApp.switchTab('page8')" data-tab="page8">百战数据</button>
+                <button class="tab-btn" onclick="jclApp.switchTab('page9')" data-tab="page9">重伤统计</button>
+                <button class="tab-btn" onclick="jclApp.switchTab('page3')" data-tab="page3">数据列表</button>
+            </div>
+
+            <!-- 页面 1：伤害/治疗统计 -->
+            <div id="page1" class="tab-content active">
+                <div class="chart-container">
+                    <div class="sub-tab-nav">
+                        <button class="sub-tab-btn active" onclick="jclApp.switchSubChart('damage5s', this)">5秒DPS</button>
+                        <button class="sub-tab-btn" onclick="jclApp.switchSubChart('heal', this)">有效治疗</button>
+                        <button class="sub-tab-btn" onclick="jclApp.switchSubChart('damageTaken', this)">受到伤害</button>
+                        <button class="sub-tab-btn" onclick="jclApp.switchSubChart('healTaken', this)">受到治疗</button>
+                    </div>
+                    <div id="chart-damage-5s" class="chart-box chart-box-sm sub-chart active"></div>
+                    <div id="chart-heal" class="chart-box chart-box-sm sub-chart"></div>
+                    <div id="chart-damage-taken" class="chart-box chart-box-sm sub-chart"></div>
+                    <div id="chart-heal-taken" class="chart-box chart-box-sm sub-chart"></div>
+                </div>
+                <!-- 累计DPS占比 -->
+                <div class="chart-container" style="margin-top:16px;">
+                    <div class="sub-tab-nav" style="margin-bottom:8px;">
+                        <button class="sub-tab-btn active" onclick="jclApp.switchSummaryChart('dps', this)">DPS占比</button>
+                        <button class="sub-tab-btn" onclick="jclApp.switchSummaryChart('heal', this)">有效治疗占比</button>
+                    </div>
+                    <div id="chart-dps-ranking" class="chart-box summary-chart active" style="min-height:350px;"></div>
+                    <div id="chart-heal-ranking" class="chart-box summary-chart" style="min-height:350px;"></div>
+                </div>
+            </div>
+
+            <!-- 页面 2：角色详情 -->
+            <div id="page2" class="tab-content">
+                <div class="player-tags" id="player-tags">
+                    <!-- 动态生成角色标签 -->
+                </div>
+                <div id="player-detail" class="player-detail">
+                    <div class="placeholder-text">请选择一个角色查看详情</div>
+                </div>
+            </div>
+
+            <!-- 页面 3：数据列表 -->
+            <div id="page3" class="tab-content">
+                <div class="data-table-section">
+                    <h3>数据列表</h3>
+                    <div id="table-container"></div>
+                </div>
+            </div>
+
+            <!-- 页面 4：增益显示 -->
+            <div id="page4" class="tab-content">
+                <div class="player-tags" id="buff-player-tags"></div>
+                <div id="buff-detail" class="player-detail">
+                    <div class="placeholder-text">请选择一个角色查看增益详情</div>
+                </div>
+            </div>
+
+            <!-- 页面 5：Boss技能 -->
+            <div id="page5" class="tab-content">
+                <div class="boss-timeline-controls">
+                    <span class="boss-seg-label">时间分段:</span>
+                    <button class="btn btn-sm btn-seg active" id="boss-seg-30" onclick="jclApp.setBossSegmentDuration(30)">30秒</button>
+                    <button class="btn btn-sm btn-seg" id="boss-seg-15" onclick="jclApp.setBossSegmentDuration(15)">15秒</button>
+                </div>
+                <div class="boss-timeline-wrapper">
+                    <div class="boss-time-labels" id="boss-time-labels"></div>
+                    <div class="boss-timeline-container">
+                        <canvas id="boss-timeline-canvas"></canvas>
+                    </div>
+                </div>
+                <div id="boss-tooltip" class="boss-tooltip" style="display:none;"></div>
+            </div>
+
+            <!-- 页面 6：Npc位置 -->
+            <div id="page6" class="tab-content">
+                <div class="npc-pos-layout">
+                    <div class="npc-pos-sidebar">
+                        <div class="npc-pos-list-header">
+                                <h3>NPC列表</h3>
+                                <button class="btn btn-sm" onclick="jclApp.selectAllNpcPos()">全选</button>
+                                <button class="btn btn-sm" onclick="jclApp.deselectAllNpcPos()">取消</button>
+                                <button class="btn btn-primary btn-sm" id="btn-draw-pos" onclick="jclApp.drawNpcPositions()" disabled>绘制位置</button>
+                            </div>
+                            <div class="npc-pos-list" id="npc-pos-list"></div>
+                    </div>
+                    <div class="npc-pos-main">
+                        <canvas id="npc-pos-canvas"></canvas>
+                        <div id="npc-pos-tooltip" class="boss-tooltip" style="display:none;"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 页面 7：玩家装备 -->
+            <div id="page7" class="tab-content">
+                <div class="equip-notice">
+                    注意：当前显示的装备和奇穴仅为上一次查看该玩家装备信息时的快照数据，而不是实时数据
+                </div>
+                <div class="player-tags" id="equip-player-tags"></div>
+                <div id="equip-detail" class="player-detail">
+                    <div class="placeholder-text">请选择一个角色查看装备详情</div>
+                </div>
+            </div>
+
+            <!-- 页面 8：百战数据 -->
+            <div id="page8" class="tab-content">
+                <div id="baizhan-content">
+                    <div class="placeholder-text">加载中...</div>
+                </div>
+            </div>
+
+            <!-- 页面 9：重伤统计 -->
+            <div id="page9" class="tab-content">
+                <div id="death-stats-content">
+                    <div class="placeholder-text">加载中...</div>
+                </div>
+            </div>
+
+            <!-- 页面 10：团队总览（jx3dat） -->
+            <div id="page10" class="tab-content">
+                <div id="team-overview-content">
+                    <div class="placeholder-text">加载中...</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 引入JS模块 -->
+    <script src="js/jcl-config.js"></script>
+    <script src="js/jcl-parser.js"></script>
+    <script src="js/jcl-api.js"></script>
+    <script src="js/jcl-data.js"></script>
+    <script src="js/jcl-charts.js"></script>
+    <script src="js/jcl-table.js"></script>
+    <script src="js/jx3dat-parser.js"></script>
+    <script src="js/jx3dat-data.js"></script>
+    <script src="js/logsdat-parser.js"></script>
+    <script src="js/logsdat-data.js"></script>
+    <script>
+        // 主应用
+        const jclApp = {
+            parser: null,
+            api: null,
+            processor: null,
+            charts: null,
+            table: null,
+            currentChartData: null,
+            currentFileName: '',
+            currentTimeRange: [0, 999999],
+            currentTab: 'page1',
+            npcPosData: null,
+            bossSegmentDuration: 30,
+            dataType: 'jcl',           // 'jcl' 或 'jx3dat'
+            jx3datParser: null,        // JX3DatParser 实例
+            jx3datProcessor: null,     // JX3DatDataProcessor 实例 (也复用给 logsdat)
+            logsdatParsers: null,      // LogsDatParser[] 实例
+            _logsdatLoading: false,    // 防止重复加载
+            // 文件确认对话框
+            _queuedFiles: [],          // 等待确认的文件
+            _pendingJxdatFiles: [],    // jxdat 追加文件列表
+            _pendingDataType: null,    // 待确认的数据类型
+            _pendingBattleId: null,    // jxdat 战场ID（用于同场校验）
+            _excludedFeedback: '',     // 初始过滤排除文件的提示
+
+            init: function() {
+                this.parser = new JCLParser();
+                this.api = new JCLApi();
+                this.charts = new JCLCharts();
+                this.table = new JCLTable('table-main');
+
+                // 监听时间范围变化
+                document.addEventListener('timeRangeChanged', (e) => {
+                    const { startTime, endTime } = e.detail;
+                    this.updateTimeRange(startTime, endTime);
+                });
+
+                // 支持拖拽上传
+                const uploadArea = document.getElementById('upload-area');
+                uploadArea.addEventListener('dragover', (e) => {
+                    e.preventDefault();
+                    uploadArea.style.borderColor = '#0f3460';
+                });
+                uploadArea.addEventListener('dragleave', () => {
+                    uploadArea.style.borderColor = '#444';
+                });
+                uploadArea.addEventListener('drop', (e) => {
+                    e.preventDefault();
+                    uploadArea.classList.remove('drag-over');
+                    const files = e.dataTransfer.files;
+                    if (files.length > 0) {
+                        this.handleFiles(files);
+                    }
+                });
+
+                // 文件确认对话框按钮绑定
+                document.getElementById('btn-confirm-load').addEventListener('click', () => this._onConfirmLoad());
+                document.getElementById('btn-cancel-load').addEventListener('click', () => this._onCancelLoad());
+                document.getElementById('btn-add-jxdat').addEventListener('click', () => this._onAddJxdatFiles());
+
+                // 主题初始化
+                const saved = localStorage.getItem('jcl-theme') || 'dark';
+                this._setTheme(saved);
+
+                // 主题切换按钮
+                document.querySelectorAll('.theme-btn').forEach(btn => {
+                    btn.addEventListener('click', () => this._setTheme(btn.dataset.theme));
+                });
+
+                // 初始化浮动框边界检测
+                this._initTooltipBoundary();
+            },
+
+            _setTheme: function(theme) {
+                document.documentElement.setAttribute('data-theme', theme);
+                localStorage.setItem('jcl-theme', theme);
+                document.querySelectorAll('.theme-btn').forEach(b => {
+                    b.classList.toggle('active', b.dataset.theme === theme);
+                });
+                // 更新 ECharts 实例
+                this.charts.updateChartTheme(theme);
+            },
+
+            // 初始化通用 tooltip 边界检测（防止溢出页面）
+            _initTooltipBoundary: function() {
+                let self = this;
+                // 使用 capture 阶段确保在 CSS :hover 生效后执行
+                document.addEventListener('mouseenter', function(e) {
+                    let card = e.target.closest('.talent-card, .equip-card');
+                    if (!card) return;
+                    let tooltip = card.querySelector('.talent-tooltip, .equip-tooltip');
+                    if (!tooltip) return;
+                    // 等待浏览器完成 tooltip 渲染后再调整
+                    requestAnimationFrame(() => {
+                        requestAnimationFrame(() => {
+                            self._adjustTooltip(card, tooltip);
+                        });
+                    });
+                }, true);
+
+                // 离开时重置 JS 调整，恢复 CSS 默认定位
+                document.addEventListener('mouseleave', function(e) {
+                    let card = e.target.closest('.talent-card, .equip-card');
+                    if (!card) return;
+                    let tooltip = card.querySelector('.talent-tooltip, .equip-tooltip');
+                    if (!tooltip) return;
+                    tooltip.style.left = '';
+                    tooltip.style.right = '';
+                    tooltip.style.top = '';
+                    tooltip.style.bottom = '';
+                    tooltip.style.transform = '';
+                }, true);
+            },
+
+            // 调整 tooltip 位置使其不超出视口
+            _adjustTooltip: function(card, tooltip) {
+                let vw = window.innerWidth;
+                let vh = window.innerHeight;
+                let ttRect = tooltip.getBoundingClientRect();
+                if (ttRect.width === 0 || ttRect.height === 0) return;
+
+                let cardRect = card.getBoundingClientRect();
+
+                // 水平方向：默认居中，溢出时贴边
+                let overflowLeft = ttRect.left < 4;
+                let overflowRight = ttRect.right > vw - 4;
+
+                if (overflowLeft && !overflowRight) {
+                    tooltip.style.left = '0';
+                    tooltip.style.right = 'auto';
+                    tooltip.style.transform = 'none';
+                } else if (overflowRight && !overflowLeft) {
+                    tooltip.style.left = 'auto';
+                    tooltip.style.right = '0';
+                    tooltip.style.transform = 'none';
+                }
+
+                // 重新获取位置（水平调整后可能变化）
+                ttRect = tooltip.getBoundingClientRect();
+
+                // 垂直方向：默认在上方，溢出时翻转到下方
+                if (ttRect.top < 4 && cardRect.bottom + ttRect.height + 8 <= vh) {
+                    tooltip.style.bottom = 'auto';
+                    tooltip.style.top = 'calc(100% + 8px)';
+                } else if (ttRect.bottom > vh - 4 && cardRect.top - ttRect.height - 8 >= 0) {
+                    tooltip.style.top = 'auto';
+                    tooltip.style.bottom = 'calc(100% + 8px)';
+                }
+            },
+
+            handleFileSelect: function(event) {
+                const files = event.target.files;
+                if (files.length > 0) {
+                    this.handleFiles(files).catch(err => {
+                        console.error('[handleFileSelect] unhandled error:', err);
+                        alert('文件处理出错: ' + err.message);
+                        this.showLoading(false);
+                    });
+                }
+            },
+
+            // 统一入口：处理单个或多个文件 → 弹出确认对话框
+            handleFiles: async function(files) {
+                if (!files || files.length === 0) return;
+
+                let fileList = Array.from(files);
+
+                // 检测文件类型
+                let firstName = fileList[0].name;
+                let dataType, typeLabel;
+                if (firstName.length >= 3 && firstName.substring(0, 3).toLowerCase() === 'log') {
+                    dataType = 'logsdat';
+                    typeLabel = '.jxdat（系统伤害统计log）';
+                } else if (firstName.toLowerCase().endsWith('.jx3dat')) {
+                    dataType = 'jx3dat';
+                    typeLabel = '.jx3dat（茗伊伤害统计）';
+                } else {
+                    dataType = 'jcl';
+                    typeLabel = '.jcl（茗伊战斗统计）';
+                }
+
+                // 存储待确认文件并弹出对话框
+                this._queuedFiles = fileList;
+                this._pendingDataType = dataType;
+                this._excludedFeedback = '';  // 排除文件的提示信息
+                if (dataType === 'logsdat') {
+                    // 从第一个有效文件提取战场ID
+                    this._pendingBattleId = null;
+                    for (let f of fileList) {
+                        let bid = this._extractBattleId(f.name);
+                        if (bid !== null) {
+                            this._pendingBattleId = bid;
+                            break;
+                        }
+                    }
+                    // 初始过滤：同场战斗 + 最多4个 + 去重
+                    let valid = [];
+                    let excluded = [];
+                    let seenNames = new Set();
+                    for (let f of fileList) {
+                        let bid = this._extractBattleId(f.name);
+                        if (bid === null) {
+                            excluded.push(f.name + '（无法识别战斗ID）');
+                            continue;
+                        }
+                        if (this._pendingBattleId !== null && bid !== this._pendingBattleId) {
+                            excluded.push(f.name + '（战斗ID不匹配：' + bid + ' ≠ ' + this._pendingBattleId + '）');
+                            continue;
+                        }
+                        if (seenNames.has(f.name)) {
+                            excluded.push(f.name + '（重复文件）');
+                            continue;
+                        }
+                        if (valid.length >= 4) {
+                            excluded.push(f.name + '（超过4个文件限制）');
+                            continue;
+                        }
+                        seenNames.add(f.name);
+                        valid.push(f);
+                    }
+                    this._pendingJxdatFiles = valid;
+                    if (excluded.length > 0) {
+                        this._excludedFeedback = '已自动排除 ' + excluded.length + ' 个不符合条件的文件：\n' + excluded.join('\n');
+                    }
+                }
+                this._showFileConfirmDialog(typeLabel);
+            },
+
+            handleFile: async function(file) {
+                this.showLoading(true, '正在读取文件...');
+                this.currentFileName = file.name;
+
+                // 清理旧文件残留状态
+                this.selectedTarId = null;
+                this.playerTimeFiltered = false;
+                this._selectedBuffPlayer = null;
+                this._buffDisplayList = null;
+                this._npcPosSelected = null;
+                this._npcPosRadius = null;
+                this._npcPosExpanded = null;
+                this._npcPosPosSelected = null;
+                this._npcPosOrigin = null;
+                let pd = document.getElementById('player-detail');
+                if (pd) pd.innerHTML = '';
+                let bpd = document.getElementById('buff-player-detail');
+                if (bpd) bpd.innerHTML = '';
+                if (this._resizeHandler) {
+                    window.removeEventListener('resize', this._resizeHandler);
+                    this._resizeHandler = null;
+                }
+
+                // 检测文件后缀，分流处理
+                let fileName = file.name.toLowerCase();
+                if (fileName.endsWith('.jx3dat')) {
+                    await this._handleJX3DatFile(file);
+                    return;
+                }
+
+                // 以下是 .jcl 处理流程
+                this.dataType = 'jcl';
+                try {
+                    // 1. 读取并解析文件
+                    await this.parser.readFile(file);
+                    this.parser.fileName = file.name;
+                    this.parser.getNameList();
+                    this.parser.getStartTime();
+                    this.parser.getNpcLife();
+                    const formattedRows = this.parser.parseAllEvents();
+
+                    // 2. 收集技能ID并从API获取名称
+                    this.showLoading(true, '正在获取技能名称...');
+                    let { skillIds, buffIds } = this.parser.collectSkillIds();
+                    let skillCache = {};
+                    let buffCache = {};
+                    let totalApi = skillIds.length + buffIds.length;
+                    let apiProgress = { skillDone: 0, buffDone: 0 };
+                    let onApiProgress = () => {
+                        let cur = apiProgress.skillDone + apiProgress.buffDone;
+                        this.showLoading(true, '正在获取技能名称...', { current: cur, total: totalApi });
+                    };
+                    try {
+                        if (skillIds.length > 0) {
+                            skillCache = await this.api.batchGetSkillInfo(skillIds, (p) => {
+                                apiProgress.skillDone = p.current;
+                                onApiProgress();
+                            });
+                        }
+                        if (buffIds.length > 0) {
+                            buffCache = await this.api.batchGetBuffInfo(buffIds, (p) => {
+                                apiProgress.buffDone = p.current;
+                                onApiProgress();
+                            });
+                        }
+                    } catch (apiErr) {
+                        console.warn('API获取技能名称失败，将使用ID显示:', apiErr);
+                    }
+                    // 填充技能名称
+                    this.parser.fillSkillNames(skillCache, buffCache);
+
+                    // 3. 处理数据（在填充技能名称之后）
+                    this.showLoading(true, '正在处理数据...');
+                    this.processor = new JCLDataProcessor(this.parser, this.api);
+                    this.processor.processAllData();
+                    this.charts.setProcessor(this.processor);
+                    this.currentChartData = this.processor.generateChartData();
+                    this.currentChartData.processor = this.processor;
+
+                    // 预加载NPC位置数据
+                    this.npcPosData = this.processor.getNpcPositionData();
+
+                    // 4. 显示内容
+                    this.showContent();
+                    this.updateFileName(file.name);
+
+                    // 更新tab可见性（JCL模式）
+                    this._updateTabVisibility();
+
+                    // 5. 销毁旧图表
+                    this.charts.disposeAll();
+
+                    // 6. 渲染图表
+                    setTimeout(() => {
+                        this.charts.initAllCharts(this.currentChartData);
+                        // 渲染Boss技能时间线（不跟随主页时间轴）
+                        this.renderBossTimeline();
+                    }, 100);
+
+                    // 7. 渲染表格
+                    this.table.setData(formattedRows);
+                    this.table.render('table-container');
+
+                    // 8. 渲染角色标签
+                    this.renderPlayerTags();
+                    this.renderBuffPlayerTags();
+
+                    // 9. 切换到页面1
+                    this.switchTab('page1');
+
+                    // 监听窗口大小变化
+                    this._resizeHandler = () => {
+                        setTimeout(() => this.charts.resizeAll(), 200);
+                    };
+                    window.addEventListener('resize', this._resizeHandler);
+
+                } catch (err) {
+                    console.error('解析错误:', err);
+                    alert('解析失败: ' + err.message);
+                }
+
+                this.showLoading(false);
+            },
+
+            // 处理 .jx3dat 文件
+            _handleJX3DatFile: async function(file) {
+                try {
+                    this.dataType = 'jx3dat';
+                    this.jx3datParser = new JX3DatParser();
+                    this.showLoading(true, '正在解析战斗统计数据...');
+                    await this.jx3datParser.readFile(file);
+
+                    this.jx3datProcessor = new JX3DatDataProcessor(this.jx3datParser);
+                    this.jx3datProcessor.processAllData();
+
+                    // 更新文件名
+                    this.updateFileName(file.name);
+                    this.showContent();
+
+                    // 渲染角色标签
+                    this._renderJX3DatPlayerTags();
+
+                    // 更新tab可见性
+                    this._updateTabVisibility();
+
+                    // 切换到团队总览页
+                    this.switchTab('page10');
+                } catch (err) {
+                    console.error('jx3dat解析错误:', err);
+                    alert('jx3dat解析失败: ' + err.message);
+                }
+                this.showLoading(false);
+            },
+
+            // 处理新版 logsdat 文件（文件名以 "log" 开头）
+            _handleLogsDatFiles: async function(fileList) {
+                // 防止重复调用
+                if (this._logsdatLoading) {
+                    console.warn('[_handleLogsDatFiles] already loading, ignoring');
+                    return;
+                }
+                this._logsdatLoading = true;
+                try {
+                    this.dataType = 'logsdat';
+                    this.showLoading(true, '正在解析新版战斗统计数据...');
+
+                    // 清理旧文件残留状态
+                    this.selectedTarId = null;
+                    this.playerTimeFiltered = false;
+                    this._selectedBuffPlayer = null;
+                    this._buffDisplayList = null;
+                    this._npcPosSelected = null;
+                    this._npcPosRadius = null;
+                    this._npcPosExpanded = null;
+                    this._npcPosPosSelected = null;
+                    this._npcPosOrigin = null;
+                    let pd = document.getElementById('player-detail');
+                    if (pd) pd.innerHTML = '';
+                    let bpd = document.getElementById('buff-player-detail');
+                    if (bpd) bpd.innerHTML = '';
+                    if (this._resizeHandler) {
+                        window.removeEventListener('resize', this._resizeHandler);
+                        this._resizeHandler = null;
+                    }
+
+                    // 按 combat_boss 分组
+                    let groups = {};
+                    for (const file of fileList) {
+                        let name = file.name;
+                        let match = name.match(/^log_(\d+)_(\d+)_(\d+)\.jx3dat$/i);
+                        if (match) {
+                            let combatIdx = match[1];
+                            let type = parseInt(match[2]);
+                            let bossId = match[3];
+                            let groupKey = combatIdx + '_' + bossId;
+                            if (!groups[groupKey]) groups[groupKey] = {};
+                            groups[groupKey][type] = file;
+                        } else {
+                            console.warn('[_handleLogsDatFiles] file did not match pattern:', name);
+                        }
+                    }
+
+                    if (Object.keys(groups).length === 0) {
+                        alert('未找到有效的 logsdat 文件，请选择以 "log" 开头且命名规范的 .jx3dat 文件');
+                        this.showLoading(false);
+                        return;
+                    }
+
+                    // 取第一组
+                    let groupKey = Object.keys(groups)[0];
+                    let typeFiles = groups[groupKey];
+
+                    // 解析每个类型的文件
+                    let parsers = {};
+                    for (const [type, file] of Object.entries(typeFiles)) {
+                        let parser = new LogsDatParser(parseInt(type));
+                        await parser.readFile(file);
+                        parsers[type] = parser;
+                    }
+
+                    this.logsdatParsers = parsers;
+
+                    // 收集所有技能ID并通过API获取名称
+                    this.showLoading(true, '正在获取技能名称...');
+                    let allEffectIds = new Set();
+                    for (const [, p] of Object.entries(parsers)) {
+                        for (const eid of p.collectEffectIds()) {
+                            allEffectIds.add(eid);
+                        }
+                    }
+                    let effectIdArr = [...allEffectIds];
+                    let skillCache = {};
+                    try {
+                        if (effectIdArr.length > 0) {
+                            skillCache = await this.api.batchGetSkillInfo(effectIdArr, (p) => {
+                                this.showLoading(true, '正在获取技能名称...', p);
+                            });
+                        }
+                    } catch (apiErr) {
+                        console.warn('API获取技能名称失败，将使用ID显示:', apiErr);
+                    }
+                    for (const [, p] of Object.entries(parsers)) {
+                        p.fillEffectNames(skillCache);
+                    }
+                    this.showLoading(true, '正在处理数据...');
+
+                    // 创建数据处理器
+                    this.jx3datProcessor = new LogsDatDataProcessor(parsers);
+                    this.jx3datProcessor.processAllData();
+
+                    // 更新文件名
+                    let displayName = fileList.map(f => f.name).join(', ');
+                    this.updateFileName(displayName);
+                    this.showContent();
+
+                    // 渲染角色标签
+                    this._renderJX3DatPlayerTags();
+
+                    // 更新tab可见性
+                    this._updateTabVisibility();
+
+                    // 切换到团队总览页
+                    this.switchTab('page10');
+                } catch (err) {
+                    console.error('logsdat解析错误:', err);
+                    alert('logsdat解析失败: ' + err.message);
+                }
+                this._logsdatLoading = false;
+                this.showLoading(false);
+            },
+
+            // 渲染 jx3dat 角色标签
+            _renderJX3DatPlayerTags: function() {
+                let container = document.getElementById('player-tags');
+                if (!container) return;
+                let players = this.jx3datProcessor ? this.jx3datProcessor.players : [];
+                let html = '';
+                for (let p of players) {
+                    html += '<span class="player-tag" onclick="jclApp._selectJX3DatPlayer(\'' + p.id + '\')">' + p.name + '</span>';
+                }
+                container.innerHTML = html;
+                if (players.length > 0) {
+                    this._selectJX3DatPlayer(players[0].id);
+                }
+            },
+
+            _selectJX3DatPlayer: function(playerId, targetTab) {
+                this.selectedTarId = playerId;
+                document.querySelectorAll('#player-tags .player-tag').forEach(t => t.classList.remove('active'));
+                let tags = document.querySelectorAll('#player-tags .player-tag');
+                let players = this.jx3datProcessor ? this.jx3datProcessor.players : [];
+                for (let i = 0; i < players.length; i++) {
+                    if (players[i].id === playerId && tags[i]) {
+                        tags[i].classList.add('active');
+                        break;
+                    }
+                }
+                this._renderJX3DatPlayerDetail(playerId, targetTab);
+            },
+
+            _jumpToPlayerDetail: function(playerId, targetTab) {
+                this.switchTab('page2');
+                // 等 DOM 切换后再渲染
+                setTimeout(() => {
+                    this._selectJX3DatPlayer(playerId, targetTab);
+                }, 50);
+            },
+
+            _renderJX3DatPlayerDetail: function(playerId, targetTab) {
+                let detail = this.jx3datProcessor.getPlayerDetail(playerId);
+                if (!detail) return;
+
+                function outNum(n) {
+                    if (n >= 100000000) return (n / 100000000).toFixed(2) + '亿';
+                    if (n >= 10000) return (n / 10000).toFixed(1) + '万';
+                    return String(Math.round(n));
+                }
+
+                let html = '';
+                html += '<div class="player-stats">';
+                html += '<div class="stat-card"><div class="stat-label">总伤害</div><div class="stat-value">' + outNum(detail.totalDamage) + '</div><div class="stat-sub">累计伤害</div></div>';
+                html += '<div class="stat-card"><div class="stat-label">秒伤 (DPS)</div><div class="stat-value">' + outNum(detail.dps) + '</div><div class="stat-sub">平均每秒</div></div>';
+                if (detail.totalHeal > 0) html += '<div class="stat-card"><div class="stat-label">有效治疗</div><div class="stat-value">' + outNum(detail.totalHeal) + '</div><div class="stat-sub">累计治疗</div></div>';
+                if (detail.totalHeal > 0) html += '<div class="stat-card"><div class="stat-label">秒治 (HPS)</div><div class="stat-value">' + outNum(detail.hps) + '</div><div class="stat-sub">平均每秒</div></div>';
+                if (detail.totalDamageTaken > 0) html += '<div class="stat-card"><div class="stat-label">受到总伤害</div><div class="stat-value">' + outNum(detail.totalDamageTaken) + '</div></div>';
+                if (detail.totalHealTaken > 0) html += '<div class="stat-card"><div class="stat-label">受到有效治疗</div><div class="stat-value">' + outNum(detail.totalHealTaken) + '</div></div>';
+                if (detail.totalAbsorb > 0) html += '<div class="stat-card"><div class="stat-label">伤害吸收</div><div class="stat-value">' + outNum(detail.totalAbsorb) + '</div></div>';
+                html += '</div>';
+
+                // 战场信息
+                html += '<div class="battlefield-info" style="display:flex;flex-wrap:wrap;gap:8px 24px;padding:8px 0;font-size:13px;color:var(--text-secondary);border-bottom:1px solid var(--border-default);margin-bottom:12px;">';
+                if (detail.bossName) html += '<span>Boss: <b style="color:var(--text-heading)">' + detail.bossName + '</b></span>';
+                if (detail.server) html += '<span>服务器: <b style="color:var(--text-heading)">' + detail.server + '</b></span>';
+                if (detail.mapId) html += '<span>地图场景: <b style="color:var(--text-heading)">' + detail.mapId + '</b></span>';
+                if (detail.startTime > 0) {
+                    let startDt = new Date(detail.startTime * 1000);
+                    let endDt = new Date((detail.startTime + detail.combatTimeMs / 1000) * 1000);
+                    let durMs = detail.combatTimeMs;
+                    let durStr = durMs >= 60000
+                        ? Math.floor(durMs / 60000) + '分' + Math.round((durMs % 60000) / 1000) + '秒'
+                        : (durMs / 1000).toFixed(1) + '秒';
+                    html += '<span>开始: <b style="color:var(--text-heading)">' + startDt.toLocaleString('zh-CN') + '</b></span>';
+                    html += '<span>结束: <b style="color:var(--text-heading)">' + endDt.toLocaleString('zh-CN') + '</b></span>';
+                    html += '<span>时长: <b style="color:var(--text-heading)">' + durStr + '</b></span>';
+                }
+                html += '</div>';
+
+                // 伤害目标占比条 — 仅 jx3dat 格式支持（logsdat 无法获取此数据）
+                if (this.dataType !== 'logsdat') {
+                // 伤害目标占比条（该玩家占所有玩家比例）
+                html += '<div class="dmg-prop-section">';
+                html += '<h4 class="dmg-prop-header" onclick="jclApp._toggleDmgProp(this)">对目标伤害占比（该玩家占所有玩家比例） <span class="dmg-prop-arrow">▼</span></h4>';
+                html += '<div class="dmg-prop-content" style="display:none">';
+                let contributions = detail.targetContributions || [];
+                if (contributions.length > 0) {
+                    for (let tc of contributions) {
+                        html += '<div class="dmg-prop-row">';
+                        html += '<span class="dmg-prop-label" title="' + tc.target + '">' + tc.target + '</span>';
+                        html += '<div class="dmg-prop-bar-wrap"><div class="dmg-prop-bar" style="width:' + tc.percent.toFixed(1) + '%"></div></div>';
+                        html += '<span class="dmg-prop-val">' + tc.percent.toFixed(1) + '%</span>';
+                        html += '<span class="dmg-prop-num">' + outNum(tc.damage) + ' / ' + outNum(tc.total) + '</span>';
+                        html += '</div>';
+                    }
+                } else {
+                    html += '<div class="placeholder-text" style="font-size:11px;padding:4px 0;">无团队贡献数据（仅对非玩家目标统计）</div>';
+                }
+                html += '</div></div>';
+                }
+
+                function buildSkillTable(skills, totalVal, label, showDefenseCols) {
+                    let h = '';
+                    let maxVal = skills.length > 0 ? skills[0].damage : 1;
+                    let colCount = showDefenseCols ? 12 : 9;
+                    h += '<div class="table-wrapper"><table class="data-table"><thead><tr>';
+                    h += '<th>技能</th><th>' + label + '</th><th>占比</th><th>次数</th>';
+                    h += '<th>会心</th><th>会心最小</th><th>会心最大</th><th>最小</th><th>最大</th>';
+                    if (showDefenseCols) {
+                        h += '<th>偏离</th><th>识破</th><th>闪避</th>';
+                    }
+                    h += '</tr></thead><tbody>';
+                    for (let s of skills) {
+                        let pct = totalVal > 0 ? (s.damage / totalVal * 100).toFixed(1) : '0.0';
+                        let bar = maxVal > 0 ? (s.damage / maxVal * 100) : 0;
+                        let hasHit = s.hitCount > 0;
+                        let hasCrit = s.critCount > 0;
+                        h += '<tr style="background:linear-gradient(to right,rgba(100,150,255,0.12) ' + bar + '%,transparent ' + bar + '%)">';
+                        h += '<td title="' + s.skill + '">' + s.skill + '</td>';
+                        h += '<td>' + outNum(s.damage) + '</td>';
+                        h += '<td>' + pct + '%</td>';
+                        h += '<td>' + s.count + '</td>';
+                        h += '<td>' + s.critCount + (s.count > 0 ? ' (' + (s.critCount / s.count * 100).toFixed(1) + '%)' : '') + '</td>';
+                        h += '<td>' + (hasCrit && s.critMin > 0 ? outNum(s.critMin) : '-') + '</td>';
+                        h += '<td>' + (hasCrit && s.critMax > 0 ? outNum(s.critMax) : '-') + '</td>';
+                        h += '<td>' + (hasHit && s.min > 0 ? outNum(s.min) : '-') + '</td>';
+                        h += '<td>' + (hasHit && s.max > 0 ? outNum(s.max) : '-') + '</td>';
+                        if (showDefenseCols) {
+                            h += '<td>' + (s.missCount || '-') + '</td>';
+                            h += '<td>' + (s.insightCount || '-') + '</td>';
+                            h += '<td>' + (s.dodgeCount || '-') + '</td>';
+                        }
+                        h += '</tr>';
+                    }
+                    if (skills.length === 0) h += '<tr><td colspan="' + colCount + '" style="text-align:center;color:#888;">无数据</td></tr>';
+                    h += '</tbody></table></div>';
+                    return h;
+                }
+
+                html += '<div class="player-skill-table">';
+
+                // 始终显示所有tab
+                let hasDmg = detail.totalDamage > 0;
+                let hasHeal = detail.totalHeal > 0;
+                let hasTakenDmg = detail.totalDamageTaken > 0;
+                let hasTakenHeal = detail.totalHealTaken > 0;
+                let hasAbsorb = detail.totalAbsorb > 0;
+                let firstTab = targetTab || (hasDmg ? 'dmg' : (hasHeal ? 'heal' : (hasTakenDmg ? 'takenDmg' : (hasTakenHeal ? 'takenHeal' : 'absorb'))));
+
+                html += '<div class="skill-tabs">';
+                html += '<span class="skill-tab' + (firstTab === 'dmg' ? ' active' : '') + '" onclick="jclApp._switchJX3DatSkillTab(this,\'dmg\')">伤害技能排行</span>';
+                html += '<span class="skill-tab' + (firstTab === 'heal' ? ' active' : '') + '" onclick="jclApp._switchJX3DatSkillTab(this,\'heal\')">治疗技能排行</span>';
+                html += '<span class="skill-tab' + (firstTab === 'takenDmg' ? ' active' : '') + '" onclick="jclApp._switchJX3DatSkillTab(this,\'takenDmg\')">受到伤害技能表</span>';
+                html += '<span class="skill-tab' + (firstTab === 'takenHeal' ? ' active' : '') + '" onclick="jclApp._switchJX3DatSkillTab(this,\'takenHeal\')">受到治疗技能表</span>';
+                html += '<span class="skill-tab' + (firstTab === 'absorb' ? ' active' : '') + '" onclick="jclApp._switchJX3DatSkillTab(this,\'absorb\')">伤害吸收</span>';
+                html += '</div>';
+                html += '<div class="skill-tab-panel" id="jx3dat-tab-dmg"' + (firstTab === 'dmg' ? '' : ' style="display:none"') + '>' + buildSkillTable(detail.damageSkills, detail.totalDamage, '伤害') + '</div>';
+                html += '<div class="skill-tab-panel" id="jx3dat-tab-heal"' + (firstTab === 'heal' ? '' : ' style="display:none"') + '>' + buildSkillTable(detail.healSkills, detail.totalHeal, '治疗量') + '</div>';
+                html += '<div class="skill-tab-panel" id="jx3dat-tab-takenDmg"' + (firstTab === 'takenDmg' ? '' : ' style="display:none"') + '>' + buildSkillTable(detail.damageTakenSkills, detail.totalDamageTaken, '受到伤害', true) + '</div>';
+                html += '<div class="skill-tab-panel" id="jx3dat-tab-takenHeal"' + (firstTab === 'takenHeal' ? '' : ' style="display:none"') + '>' + buildSkillTable(detail.healTakenSkills, detail.totalHealTaken, '受到治疗') + '</div>';
+                html += '<div class="skill-tab-panel" id="jx3dat-tab-absorb"' + (firstTab === 'absorb' ? '' : ' style="display:none"') + '>' + buildSkillTable(detail.absorbSkills, detail.totalAbsorb, '吸收量') + '</div>';
+                html += '</div>';
+
+                document.getElementById('player-detail').innerHTML = html;
+            },
+
+            _switchJX3DatSkillTab: function(btn, tabId) {
+                let container = btn.parentElement.parentElement;
+                container.querySelectorAll('.skill-tab').forEach(t => t.classList.remove('active'));
+                btn.classList.add('active');
+                container.querySelectorAll('.skill-tab-panel').forEach(p => p.style.display = 'none');
+                let panel = document.getElementById('jx3dat-tab-' + tabId);
+                if (panel) panel.style.display = 'block';
+            },
+
+            _renderJX3DatTeamOverview: function() {
+                if (!this.jx3datProcessor) return;
+                let overview = this.jx3datProcessor.getTeamOverview();
+                function outNum(n) {
+                    if (n >= 100000000) return (n / 100000000).toFixed(2) + '亿';
+                    if (n >= 10000) return (n / 10000).toFixed(1) + '万';
+                    return String(Math.round(n));
+                }
+                function buildRankingTable(title, list, cols, linkTab, barKey) {
+                    // 过滤掉数据为0的玩家
+                    let filtered = list.filter(item => item.total > 0);
+                    // 计算最大值用于条形图
+                    let maxVal = filtered.length > 0 ? filtered[0][barKey || 'total'] : 1;
+
+                    let h = '<div class="overview-section"><h4>' + title + '</h4>';
+                    h += '<div class="table-wrapper"><table class="data-table rank-table"><thead><tr>';
+                    for (let c of cols) h += '<th' + (c.key === 'rank' ? ' class="col-rank"' : '') + '>' + c.label + '</th>';
+                    h += '</tr></thead><tbody>';
+                    if (filtered.length === 0) h += '<tr><td colspan="' + cols.length + '" style="text-align:center;color:#888;">无数据</td></tr>';
+                    for (let i = 0; i < filtered.length; i++) {
+                        let item = filtered[i];
+                        let bar = maxVal > 0 ? ((item[barKey || 'total'] || 0) / maxVal * 100) : 0;
+                        h += '<tr style="background:linear-gradient(to right,rgba(100,150,255,0.10) ' + bar.toFixed(1) + '%,transparent ' + bar.toFixed(1) + '%)">';
+                        h += '<td class="col-rank" style="color:#888;">' + (i + 1) + '</td>';
+                        for (let c of cols) {
+                            if (c.key === 'name') {
+                                if (linkTab && item.id) {
+                                    h += '<td><a class="player-link" href="#" onclick="jclApp._jumpToPlayerDetail(\'' + item.id + '\',\'' + linkTab + '\');return false;">' + item.name + '</a></td>';
+                                } else {
+                                    h += '<td>' + item.name + '</td>';
+                                }
+                            } else if (c.key && c.key !== 'rank') {
+                                h += '<td>' + outNum(item[c.key]) + (c.unit || '') + '</td>';
+                            }
+                        }
+                        h += '</tr>';
+                    }
+                    h += '</tbody></table></div></div>';
+                    return h;
+                }
+                let html = '';
+                html += buildRankingTable('伤害排行', overview.damageRanking, [
+                    { label: '排名', key: 'rank' }, { label: '玩家', key: 'name' }, { label: '总伤害', key: 'total' },
+                    { label: 'DPS', key: 'dps' }, { label: '技能次数', key: 'count' },
+                    { label: '最大伤害', key: 'maxHit' }
+                ], 'dmg', 'total');
+                html += buildRankingTable('治疗排行', overview.healRanking, [
+                    { label: '排名', key: 'rank' }, { label: '玩家', key: 'name' }, { label: '总治疗', key: 'total' },
+                    { label: 'HPS', key: 'hps' }, { label: '技能次数', key: 'count' }
+                ], 'heal', 'total');
+                html += buildRankingTable('受到伤害排行', overview.damageTakenRanking, [
+                    { label: '排名', key: 'rank' }, { label: '玩家', key: 'name' }, { label: '总承伤', key: 'total' },
+                    { label: 'DTPS', key: 'dtps' }, { label: '技能次数', key: 'count' }
+                ], 'takenDmg', 'total');
+                html += buildRankingTable('受到治疗排行', overview.healTakenRanking, [
+                    { label: '排名', key: 'rank' }, { label: '玩家', key: 'name' }, { label: '总承疗', key: 'total' },
+                    { label: 'HTPS', key: 'htps' }, { label: '技能次数', key: 'count' }
+                ], 'takenHeal', 'total');
+                html += buildRankingTable('伤害吸收排行', overview.absorbRanking, [
+                    { label: '排名', key: 'rank' }, { label: '玩家', key: 'name' }, { label: '总吸收', key: 'total' },
+                    { label: 'APS', key: 'aps' }, { label: '技能次数', key: 'count' }
+                ], 'absorb', 'total');
+                document.getElementById('team-overview-content').innerHTML = html;
+            },
+
+            showLoading: function(show, text, progress) {
+                const overlay = document.getElementById('loading-overlay');
+                if (show) {
+                    overlay.classList.add('visible');
+                    if (text) document.getElementById('loading-text').textContent = text;
+                    const prog = document.getElementById('loading-progress');
+                    if (progress != null) {
+                        prog.style.display = 'block';
+                        let pct = Math.min(100, Math.round(progress.current / progress.total * 100));
+                        document.getElementById('loading-progress-fill').style.width = pct + '%';
+                        document.getElementById('loading-progress-text').textContent =
+                            progress.current + ' / ' + progress.total;
+                    } else {
+                        prog.style.display = 'none';
+                    }
+                } else {
+                    overlay.classList.remove('visible');
+                    document.getElementById('loading-progress').style.display = 'none';
+                }
+            },
+
+            showContent: function() {
+                document.getElementById('upload-section').classList.add('has-file');
+                document.getElementById('main-content').classList.add('visible');
+                document.getElementById('btn-export-csv').disabled = false;
+            },
+
+            // ==================== 文件确认对话框 ====================
+
+            // 从文件名提取战场ID (log_1_0_XXXX.jx3dat → XXXX)
+            _extractBattleId: function(filename) {
+                let m = filename.match(/log_\d+_\d+_(\d+)\.jx3dat$/i);
+                return m ? m[1] : null;
+            },
+
+            // 检查是否已有载入的数据
+            _hasLoadedData: function() {
+                return !!(this.jx3datProcessor || (this.processor && this.currentChartData));
+            },
+
+            // 弹出文件确认对话框
+            _showFileConfirmDialog: function(typeLabel) {
+                let files = this._queuedFiles;
+                let dataType = this._pendingDataType;
+
+                // 设置数据类型标签
+                document.getElementById('confirm-datatype').textContent = typeLabel;
+
+                // JCL / jx3dat 单文件：直接显示文件名
+                let isJxdat = (dataType === 'logsdat');
+                document.getElementById('confirm-filename').parentElement.style.display = isJxdat ? 'none' : '';
+                if (!isJxdat) {
+                    document.getElementById('confirm-filename').textContent =
+                        files.length === 1 ? files[0].name : files.map(f => f.name).join(', ');
+                }
+
+                // jxdat 多文件列表
+                let jxdatSection = document.getElementById('confirm-jxdat-section');
+                jxdatSection.style.display = isJxdat ? '' : 'none';
+                if (isJxdat) {
+                    this._renderJxdatFileList();
+                    // 初始过滤排除提示
+                    let hint = document.getElementById('confirm-jxdat-hint');
+                    if (this._excludedFeedback) {
+                        hint.textContent = this._excludedFeedback.replace(/\n/g, ' ');
+                        hint.style.display = '';
+                    }
+                }
+
+                // 覆盖提示
+                document.getElementById('confirm-reload-hint').style.display =
+                    this._hasLoadedData() ? '' : 'none';
+
+                // 显示对话框
+                document.getElementById('file-confirm-dialog').classList.add('visible');
+            },
+
+            // 关闭对话框
+            _closeFileConfirmDialog: function() {
+                document.getElementById('file-confirm-dialog').classList.remove('visible');
+                document.getElementById('confirm-jxdat-hint').style.display = 'none';
+            },
+
+            // 渲染 jxdat 文件列表
+            _renderJxdatFileList: function() {
+                let ul = document.getElementById('confirm-jxdat-files');
+                ul.innerHTML = '';
+                for (let i = 0; i < this._pendingJxdatFiles.length; i++) {
+                    let f = this._pendingJxdatFiles[i];
+                    let li = document.createElement('li');
+                    let span = document.createElement('span');
+                    span.textContent = f.name;
+                    let rm = document.createElement('span');
+                    rm.className = 'remove-file';
+                    rm.textContent = '×';
+                    rm.title = '移除';
+                    let idx = i;
+                    rm.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        this._pendingJxdatFiles.splice(idx, 1);
+                        // 如果列表清空了，重置战场ID
+                        if (this._pendingJxdatFiles.length === 0) {
+                            this._pendingBattleId = null;
+                        }
+                        this._renderJxdatFileList();
+                    });
+                    li.appendChild(span);
+                    li.appendChild(rm);
+                    ul.appendChild(li);
+                }
+                if (this._pendingJxdatFiles.length === 0) {
+                    let li = document.createElement('li');
+                    li.textContent = '（未选择文件）';
+                    li.style.color = '#666';
+                    ul.appendChild(li);
+                }
+            },
+
+            // jxdat 追加文件
+            _onAddJxdatFiles: function() {
+                let input = document.createElement('input');
+                input.type = 'file';
+                input.accept = '.jx3dat';
+                input.multiple = true;
+                input.addEventListener('change', (e) => {
+                    let newFiles = Array.from(e.target.files);
+                    let battleId = this._pendingBattleId;
+                    let validFiles = [];
+                    let invalidNames = [];
+                    let overLimitNames = [];
+                    let duplicateNames = [];
+
+                    for (let f of newFiles) {
+                        // 只接受 log 开头的文件
+                        if (!f.name.toLowerCase().startsWith('log')) continue;
+                        let bid = this._extractBattleId(f.name);
+                        if (bid === null) continue;
+                        if (battleId === null) {
+                            // 首次设置战场ID
+                            battleId = bid;
+                            this._pendingBattleId = bid;
+                        } else if (bid !== battleId) {
+                            invalidNames.push(f.name);
+                            continue;
+                        }
+                        validFiles.push(f);
+                    }
+
+                    // 去重：排除已在列表中的文件
+                    let existingNames = new Set(this._pendingJxdatFiles.map(f => f.name));
+                    let deduped = [];
+                    for (let f of validFiles) {
+                        if (existingNames.has(f.name)) {
+                            duplicateNames.push(f.name);
+                        } else {
+                            deduped.push(f);
+                        }
+                    }
+
+                    // 限制总数最多4个
+                    let remaining = 4 - this._pendingJxdatFiles.length;
+                    let toAdd = deduped.slice(0, Math.max(0, remaining));
+                    overLimitNames = deduped.slice(Math.max(0, remaining)).map(f => f.name);
+
+                    if (toAdd.length > 0) {
+                        this._pendingJxdatFiles.push(...toAdd);
+                        this._queuedFiles.push(...toAdd);
+                    }
+
+                    this._renderJxdatFileList();
+
+                    // 汇总提示
+                    let hintParts = [];
+                    if (invalidNames.length > 0) {
+                        hintParts.push(invalidNames.length + ' 个文件战斗ID不一致');
+                    }
+                    if (duplicateNames.length > 0) {
+                        hintParts.push(duplicateNames.length + ' 个文件重复');
+                    }
+                    if (overLimitNames.length > 0) {
+                        hintParts.push(overLimitNames.length + ' 个文件超出4个限制');
+                    }
+                    let hint = document.getElementById('confirm-jxdat-hint');
+                    if (hintParts.length > 0) {
+                        hint.textContent = '为了数据的统一性，只有同一场战斗的数据才可以同时处理，请选择诸如文件名log_1_0_xxxx.jx3dat中 xxxx是相同的文件（当前战斗ID: ' + (this._pendingBattleId || '未识别') + '）。已跳过：' + hintParts.join('、');
+                        hint.style.display = '';
+                    } else {
+                        hint.style.display = 'none';
+                    }
+                });
+                input.click();
+            },
+
+            // 确认载入
+            _onConfirmLoad: async function() {
+                let dataType = this._pendingDataType;
+
+                // 校验
+                if (dataType === 'logsdat' && this._pendingJxdatFiles.length === 0) {
+                    alert('请至少选择一个文件');
+                    return;
+                }
+
+                this._closeFileConfirmDialog();
+
+                if (dataType === 'logsdat') {
+                    this.dataType = 'logsdat';
+                    await this._handleLogsDatFiles(this._pendingJxdatFiles);
+                } else if (dataType === 'jx3dat') {
+                    await this.handleFile(this._queuedFiles[0]);
+                } else {
+                    // JCL
+                    await this.handleFile(this._queuedFiles[0]);
+                }
+
+                // 清理队列
+                this._queuedFiles = [];
+                this._pendingJxdatFiles = [];
+                this._pendingDataType = null;
+                this._pendingBattleId = null;
+                this._excludedFeedback = '';
+            },
+
+            // 取消载入
+            _onCancelLoad: function() {
+                this._closeFileConfirmDialog();
+                this._queuedFiles = [];
+                this._pendingJxdatFiles = [];
+                this._pendingDataType = null;
+                this._pendingBattleId = null;
+                this._excludedFeedback = '';
+                // 重置文件 input（避免选择同一文件时不触发 change 事件）
+                let fileInput = document.getElementById('file-input');
+                if (fileInput) fileInput.value = '';
+            },
+
+            updateFileName: function(name) {
+                document.getElementById('file-name-display').textContent = '当前文件: ' + name;
+            },
+
+            updateTimeRange: function(startTime, endTime) {
+                this.currentTimeRange = [startTime, endTime];
+                this.table.filterByTimeRange(startTime, endTime);
+                this.charts.setTimeRange(startTime, endTime);
+                this.charts._updateDpsRanking();
+                this.charts._updateHealRanking();
+            },
+
+            switchTab: function(tabId) {
+                this.currentTab = tabId;
+                // 切换标签
+                document.querySelectorAll('.tab-btn').forEach(btn => {
+                    btn.classList.toggle('active', btn.getAttribute('data-tab') === tabId);
+                });
+                document.querySelectorAll('.tab-content').forEach(content => {
+                    content.classList.toggle('active', content.id === tabId);
+                });
+                // 重新调整图表大小
+                setTimeout(() => this.charts.resizeAll(), 150);
+                // Boss页面切换时重绘时间线（适应容器尺寸）
+                if (tabId === 'page5') {
+                    setTimeout(() => this.renderBossTimeline(), 200);
+                }
+                // Npc位置页面切换时渲染NPC列表
+                if (tabId === 'page6') {
+                    setTimeout(() => this.renderNpcPosList(), 100);
+                }
+                // 玩家装备页面切换时渲染标签
+                if (tabId === 'page7') {
+                    setTimeout(() => this.renderEquipPlayerTags(), 100);
+                }
+                // 百战数据页面切换时渲染数据
+                if (tabId === 'page8') {
+                    setTimeout(() => this.renderBaizhanData(), 100);
+                }
+                // 重伤统计页面切换时渲染数据
+                if (tabId === 'page9') {
+                    setTimeout(() => this.renderDeathStats(), 100);
+                }
+                // 团队总览页面切换时渲染数据
+                if (tabId === 'page10') {
+                    if (this.dataType === 'jx3dat' || this.dataType === 'logsdat') {
+                        setTimeout(() => this._renderJX3DatTeamOverview(), 100);
+                    } else {
+                        setTimeout(() => this._renderTeamOverview(), 100);
+                    }
+                }
+            },
+
+            // 根据数据类型显示/隐藏标签页
+            _updateTabVisibility: function() {
+                let isJX3Dat = this.dataType === 'jx3dat' || this.dataType === 'logsdat';
+                // JCL专属页面 (1,3,4,5,6,7,8,9) — jx3dat时隐藏，JCL时显示
+                let jclPages = ['page1','page3','page4','page5','page6','page7','page8','page9'];
+                // jx3dat专属页面 (10) — jx3dat时显示，JCL时隐藏
+                let jx3datPages = ['page10'];
+
+                // jx3dat时隐藏JCL专属的图表和页面
+                let summarySection = document.querySelector('.summary-section');
+                if (summarySection) summarySection.style.display = isJX3Dat ? 'none' : '';
+                let timelineSection = document.querySelector('.timeline-section');
+                if (timelineSection) timelineSection.style.display = isJX3Dat ? 'none' : '';
+
+                for (let p of jclPages) {
+                    let btn = document.querySelector('.tab-btn[data-tab="' + p + '"]');
+                    if (btn) btn.style.display = isJX3Dat ? 'none' : '';
+                    let panel = document.getElementById(p);
+                    if (panel && panel.classList.contains('active') && isJX3Dat) {
+                        panel.classList.remove('active');
+                    }
+                }
+                for (let p of jx3datPages) {
+                    let btn = document.querySelector('.tab-btn[data-tab="' + p + '"]');
+                    if (btn) btn.style.display = isJX3Dat ? '' : 'none';
+                    let panel = document.getElementById(p);
+                    if (panel && panel.classList.contains('active') && !isJX3Dat) {
+                        panel.classList.remove('active');
+                    }
+                }
+                // 确保有激活的tab
+                let activeTab = document.querySelector('.tab-btn.active');
+                if (!activeTab) {
+                    let defaultTab = isJX3Dat ? 'page10' : 'page1';
+                    let defaultBtn = document.querySelector('.tab-btn[data-tab="' + defaultTab + '"]');
+                    if (defaultBtn) defaultBtn.click();
+                }
+            },
+
+            // 渲染Boss技能时间线
+            renderBossTimeline: function() {
+                if (!this.processor) return;
+                let seg = this.bossSegmentDuration || 30;
+                // 更新按钮激活状态
+                let btn30 = document.getElementById('boss-seg-30');
+                let btn15 = document.getElementById('boss-seg-15');
+                if (btn30) { btn30.classList.toggle('active', seg === 30); }
+                if (btn15) { btn15.classList.toggle('active', seg === 15); }
+                let bossData = this.processor.getBossSkillTimeline();
+                let totalCombatTime = this.currentChartData ? (this.currentChartData.totalCombatTime || 0) : 0;
+                // 如果totalCombatTime为0，从formattedRows计算
+                if (totalCombatTime === 0 && this.processor.parser.formattedRows.length > 0) {
+                    let lastRow = this.processor.parser.formattedRows[this.processor.parser.formattedRows.length - 1];
+                    totalCombatTime = (parseInt(lastRow[1]) || 0) * 0.0625;
+                }
+                this.charts.initBossTimeline(bossData, Math.max(totalCombatTime, 1), seg);
+            },
+
+            setBossSegmentDuration: function(duration) {
+                this.bossSegmentDuration = duration;
+                this.renderBossTimeline();
+            },
+
+            // ==================== Npc位置 ====================
+
+            // 渲染NPC选择列表（树状图）
+            renderNpcPosList: function () {
+                let container = document.getElementById('npc-pos-list');
+                let btnDraw = document.getElementById('btn-draw-pos');
+                if (!container) return;
+
+                let data = this.npcPosData;
+                if (!data || Object.keys(data).length === 0) {
+                    container.innerHTML = '<div style="padding:12px;color:#666;">没有NPC位置数据</div>';
+                    if (btnDraw) btnDraw.disabled = true;
+                    return;
+                }
+
+                let html = '';
+                let baseNames = Object.keys(data).sort((a, b) => a.localeCompare(b));
+
+                // 恢复之前的选中/半径/原点/展开状态
+                let prevSelected = this._npcPosSelected || {};
+                let prevRadius = this._npcPosRadius || {};
+                let prevOrigin = this._npcPosOrigin || '';
+                let prevExpanded = this._npcPosExpanded || {};
+
+                for (let baseName of baseNames) {
+                    let d = data[baseName];
+                    let checked = prevSelected[baseName] !== undefined ? prevSelected[baseName] : false;
+                    let radius = prevRadius[baseName] || '';
+                    let expanded = prevExpanded[baseName] !== undefined ? prevExpanded[baseName] : false;
+                    let posSel = (this._npcPosPosSelected && this._npcPosPosSelected[baseName]) || {};
+
+                    // 检查该npc下是否有原点位置
+                    let originDot = '';
+                    if (prevOrigin && prevOrigin.startsWith(baseName + '|')) {
+                        originDot = '<span class="npc-pos-origin-dot" title="原点在此NPC内"></span>';
+                    }
+
+                    html += '<div class="npc-pos-group" data-npc-name="' + baseName + '">';
+                    html += '<div class="npc-pos-item">';
+                    html += '<span class="npc-pos-toggle' + (expanded ? ' expanded' : '') + '" onclick="jclApp._toggleNpcGroup(this)">▶</span>';
+                    html += '<input type="checkbox" class="npc-pos-cb npc-pos-cb-group" data-npc-name="' + baseName + '" ' + (checked ? 'checked' : '') + ' onclick="jclApp._toggleGroupAll(this)">';
+                    html += '<span class="npc-pos-name" title="' + baseName + '">' + baseName + ' <span class="npc-pos-count">(' + d.positions.length + '个位置)</span></span>';
+                    html += originDot;
+                    html += '<span class="npc-pos-radius"><input type="text" class="npc-pos-r" data-npc-name="' + baseName + '" value="' + radius + '" placeholder="半径"></span>';
+                    html += '</div>';
+
+                    // 子节点：每个位置带复选框和原点选择
+                    html += '<div class="npc-pos-children" style="display:' + (expanded ? 'block' : 'none') + ';">';
+                    for (let pi = 0; pi < d.positions.length; pi++) {
+                        let pos = d.positions[pi];
+                        let posChecked = posSel[pi] !== undefined ? posSel[pi] : checked;
+                        let originKey = baseName + '|' + pi;
+                        let isOrigin = (prevOrigin === originKey);
+                        html += '<div class="npc-pos-child">';
+                        html += '<input type="checkbox" class="npc-pos-cb-child" data-npc-name="' + baseName + '" data-pos-idx="' + pi + '" ' + (posChecked ? 'checked' : '') + ' onclick="jclApp._onChildToggle(this)">';
+                        html += '<span class="npc-pos-child-time">' + (pos.timeMs / 1000).toFixed(3) + 's</span>';
+                        html += '<span class="npc-pos-child-pos">X' + pos.x + ' Y' + pos.y + ' Z' + pos.z + '</span>';
+                        html += '<span class="npc-pos-child-origin"><input type="radio" name="npc-pos-origin" value="' + originKey + '" ' + (isOrigin ? 'checked' : '') + ' title="设为原点" onchange="jclApp._onOriginChange()"></span>';
+                        html += '</div>';
+                    }
+                    html += '</div>';
+                    html += '</div>';
+                }
+
+                container.innerHTML = html;
+
+                if (btnDraw) btnDraw.disabled = false;
+            },
+
+            _toggleNpcGroup: function (toggleEl) {
+                let group = toggleEl.closest('.npc-pos-group');
+                let children = group.querySelector('.npc-pos-children');
+                if (children) {
+                    let isExpanded = children.style.display !== 'none';
+                    children.style.display = isExpanded ? 'none' : 'block';
+                    toggleEl.classList.toggle('expanded', !isExpanded);
+                }
+            },
+
+            // 组复选框切换全选/取消所有子项
+            _toggleGroupAll: function (cb) {
+                let npcName = cb.getAttribute('data-npc-name');
+                let group = cb.closest('.npc-pos-group');
+                let children = group.querySelectorAll('.npc-pos-cb-child');
+                children.forEach(c => { c.checked = cb.checked; });
+            },
+
+            // 子项切换时更新组复选框状态
+            _onChildToggle: function (cb) {
+                let npcName = cb.getAttribute('data-npc-name');
+                let group = cb.closest('.npc-pos-group');
+                let children = group.querySelectorAll('.npc-pos-cb-child');
+                let groupCb = group.querySelector('.npc-pos-cb-group');
+                if (groupCb) {
+                    let allChecked = true;
+                    children.forEach(c => { if (!c.checked) allChecked = false; });
+                    groupCb.checked = allChecked;
+                }
+            },
+
+            selectAllNpcPos: function () {
+                let cbs = document.querySelectorAll('.npc-pos-cb');
+                cbs.forEach(cb => { cb.checked = true; });
+                let childCbs = document.querySelectorAll('.npc-pos-cb-child');
+                childCbs.forEach(cb => { cb.checked = true; });
+                this._saveNpcPosState();
+            },
+
+            deselectAllNpcPos: function () {
+                let cbs = document.querySelectorAll('.npc-pos-cb');
+                cbs.forEach(cb => { cb.checked = false; });
+                let childCbs = document.querySelectorAll('.npc-pos-cb-child');
+                childCbs.forEach(cb => { cb.checked = false; });
+                let radios = document.querySelectorAll('input[name="npc-pos-origin"]');
+                radios.forEach(r => { r.checked = false; });
+                this._saveNpcPosState();
+            },
+
+            _saveNpcPosState: function () {
+                this._npcPosSelected = {};
+                this._npcPosRadius = {};
+                this._npcPosExpanded = {};
+                this._npcPosPosSelected = {};
+
+                // 组级别选中状态
+                let groups = document.querySelectorAll('.npc-pos-group');
+                groups.forEach(group => {
+                    let npcName = group.getAttribute('data-npc-name');
+                    let groupCb = group.querySelector('.npc-pos-cb-group');
+                    this._npcPosSelected[npcName] = groupCb ? groupCb.checked : false;
+                });
+
+                // 半径
+                let rs = document.querySelectorAll('.npc-pos-r');
+                rs.forEach(r => {
+                    let npcName = r.getAttribute('data-npc-name');
+                    this._npcPosRadius[npcName] = r.value;
+                });
+
+                // 原点
+                let originRadio = document.querySelector('input[name="npc-pos-origin"]:checked');
+                this._npcPosOrigin = originRadio ? originRadio.value : '';
+
+                // 展开状态
+                let toggles = document.querySelectorAll('.npc-pos-toggle');
+                toggles.forEach(t => {
+                    let npcName = t.closest('.npc-pos-group').getAttribute('data-npc-name');
+                    this._npcPosExpanded[npcName] = t.classList.contains('expanded');
+                });
+
+                // 每个位置选中状态
+                let childCbs = document.querySelectorAll('.npc-pos-cb-child');
+                childCbs.forEach(cb => {
+                    let npcName = cb.getAttribute('data-npc-name');
+                    let idx = parseInt(cb.getAttribute('data-pos-idx'));
+                    if (!this._npcPosPosSelected[npcName]) this._npcPosPosSelected[npcName] = {};
+                    this._npcPosPosSelected[npcName][idx] = cb.checked;
+                });
+            },
+
+            _onOriginChange: function () {
+                this._saveNpcPosState();
+                this.renderNpcPosList();
+            },
+
+            drawNpcPositions: function () {
+                if (!this.npcPosData) return;
+                this._saveNpcPosState();
+
+                // 收集选中NPC及其选中位置索引
+                let selectedNames = [];
+                let radiusMap = {};
+                let posSelection = {}; // { npcName: Set of selected indices }
+
+                for (let npcName of Object.keys(this._npcPosPosSelected || {})) {
+                    let sel = this._npcPosPosSelected[npcName];
+                    let selectedIndices = Object.keys(sel).filter(k => sel[k]).map(Number);
+                    if (selectedIndices.length > 0) {
+                        selectedNames.push(npcName);
+                        radiusMap[npcName] = this._npcPosRadius[npcName] || '';
+                        posSelection[npcName] = new Set(selectedIndices);
+                    }
+                }
+
+                if (selectedNames.length === 0) {
+                    alert('请至少选择一个NPC坐标');
+                    return;
+                }
+
+                this.charts.renderNpcPositions(this.npcPosData, selectedNames, this._npcPosOrigin || null, radiusMap, posSelection);
+            },
+
+            switchSubChart: function(key, btn) {
+                // 切换子标签（仅限当前容器内的按钮）
+                if (btn) {
+                    btn.parentElement.querySelectorAll('.sub-tab-btn').forEach(b => b.classList.remove('active'));
+                    btn.classList.add('active');
+                }
+
+                // 切换图表显隐
+                let idMap = { damage5s: 'chart-damage-5s', heal: 'chart-heal', damageTaken: 'chart-damage-taken', healTaken: 'chart-heal-taken' };
+                document.querySelectorAll('.sub-chart').forEach(d => d.classList.remove('active'));
+                let targetId = idMap[key];
+                if (targetId) {
+                    document.getElementById(targetId).classList.add('active');
+                }
+
+                // 重绘图表
+                setTimeout(() => this.charts.resizeAll(), 100);
+            },
+
+            switchSummaryChart: function(key, btn) {
+                // 切换标签
+                if (btn) {
+                    btn.parentElement.querySelectorAll('.sub-tab-btn').forEach(b => b.classList.remove('active'));
+                    btn.classList.add('active');
+                }
+                // 切换图表显隐
+                document.querySelectorAll('.summary-chart').forEach(d => d.classList.remove('active'));
+                let targetId = key === 'dps' ? 'chart-dps-ranking' : 'chart-heal-ranking';
+                document.getElementById(targetId).classList.add('active');
+                // 延迟初始化或刷新数据并重绘
+                setTimeout(() => {
+                    if (key === 'dps') {
+                        this.charts._updateDpsRanking();
+                    } else {
+                        if (!this.charts.charts['healRanking']) {
+                            this.charts.initHealRanking(this.currentChartData);
+                        } else {
+                            this.charts._updateHealRanking();
+                        }
+                    }
+                    this.charts.resizeAll();
+                }, 50);
+            },
+
+            renderPlayerTags: function() {
+                const container = document.getElementById('player-tags');
+                if (!this.currentChartData || !this.currentChartData.playerList) {
+                    container.innerHTML = '<div class="placeholder-text">没有可用的角色数据</div>';
+                    return;
+                }
+                let html = '<span class="player-tag team-tag" onclick="jclApp.selectTeamOverview()">团队总数据</span>';
+                for (let tarId of this.currentChartData.playerList) {
+                    let name = this.currentChartData.playerNames[tarId] || tarId;
+                    let iconHtml = getKungfuIconHtml(name, 16);
+                    html += '<span class="player-tag" data-tar-id="' + tarId + '" onclick="jclApp.selectPlayer(\'' + tarId.replace(/'/g, "\\'") + '\')">' +
+                        iconHtml + name + '</span>';
+                }
+                container.innerHTML = html;
+            },
+
+            selectPlayer: function(tarId, targetTab) {
+                if (!this.currentChartData || !this.processor) return;
+                this.selectedTarId = tarId;
+                this.playerTimeFiltered = false;
+                this._renderPlayerDetail(tarId, null);
+                // 如果指定了目标技能子标签，渲染后切换过去
+                if (targetTab) {
+                    setTimeout(() => {
+                        let tabEl = document.querySelector('.skill-tab[onclick*="' + targetTab + '"]');
+                        if (tabEl) this._switchSkillTab(tabEl, targetTab);
+                    }, 50);
+                }
+            },
+
+            _renderPlayerDetail: function(tarId, timeRange) {
+                if (!this.currentChartData || !this.processor) return;
+
+                // 高亮标签 — 使用 data-tar-id 精确匹配，避免图标干扰 textContent
+                document.querySelectorAll('.player-tag').forEach(tag => {
+                    tag.classList.remove('active');
+                });
+                document.querySelectorAll('.player-tag').forEach(tag => {
+                    if (tag.getAttribute('data-tar-id') === tarId) tag.classList.add('active');
+                });
+
+                // 获取玩家统计（支持时间范围过滤）
+                let stats = timeRange
+                    ? this.processor.getPlayerSkillStatsInRange(tarId, timeRange[0], timeRange[1])
+                    : this.processor.getPlayerSkillStats(tarId);
+                if (!stats) return;
+
+                // 计算DPS/HPS
+                const totalTime = timeRange
+                    ? (timeRange[1] - timeRange[0])
+                    : (this.currentChartData.totalCombatTime || 1);
+                const dps = Math.round(stats.totalDamage / totalTime);
+                const hps = Math.round(stats.totalHeal / totalTime);
+
+                // 渲染详情
+                let html = '';
+                html += '<div class="player-stats">';
+                html += '<div class="stat-card"><div class="stat-label">总伤害</div><div class="stat-value">' + outNum(stats.totalDamage) + '</div><div class="stat-sub">累计伤害</div></div>';
+                html += '<div class="stat-card"><div class="stat-label">秒伤 (DPS)</div><div class="stat-value">' + outNum(dps) + '</div><div class="stat-sub">平均每秒</div></div>';
+                html += '<div class="stat-card"><div class="stat-label">有效治疗</div><div class="stat-value">' + outNum(stats.totalHeal) + '</div><div class="stat-sub">累计治疗</div></div>';
+                html += '<div class="stat-card"><div class="stat-label">秒治 (HPS)</div><div class="stat-value">' + outNum(hps) + '</div><div class="stat-sub">平均每秒</div></div>';
+                html += '<div class="stat-card"><div class="stat-label">受到总伤害</div><div class="stat-value">' + outNum(stats.damageTaken) + '</div></div>';
+                html += '<div class="stat-card"><div class="stat-label">受到有效治疗</div><div class="stat-value">' + outNum(stats.healTaken) + '</div></div>';
+                html += '</div>';
+
+                // 伤害目标占比 — 仅 JCL / jx3dat 格式支持（logsdat 无法获取此数据）
+                if (this.dataType !== 'logsdat') {
+                html += '<div class="dmg-prop-section">';
+                html += '<h4 class="dmg-prop-header" onclick="jclApp._toggleDmgProp(this)">对目标伤害占比（该玩家占所有玩家） <span class="dmg-prop-arrow">▼</span></h4>';
+                html += '<div class="dmg-prop-content" style="display:none">';
+                if (!timeRange) {
+                    let proportions = stats.damageProportions || [];
+                    if (proportions.length > 0) {
+                        for (let dp of proportions) {
+                            let pct = dp.percent;
+                            html += '<div class="dmg-prop-row">';
+                            html += '<span class="dmg-prop-label" title="' + dp.target + '">' + dp.target + '</span>';
+                            html += '<div class="dmg-prop-bar-wrap">';
+                            html += '<div class="dmg-prop-bar" style="width:' + pct.toFixed(1) + '%"></div>';
+                            html += '</div>';
+                            html += '<span class="dmg-prop-val">' + pct.toFixed(1) + '%</span>';
+                            html += '<span class="dmg-prop-num">' + outNum(dp.damage) + ' / ' + outNum(dp.total) + '</span>';
+                            html += '</div>';
+                        }
+                    } else {
+                        html += '<div class="placeholder-text" style="font-size:11px;padding:4px 0;">无NPC目标伤害数据（仅对非玩家/非宠物目标统计）</div>';
+                    }
+                } else {
+                    html += '<div class="placeholder-text" style="font-size:11px;padding:4px 0;color:#888;">不随时间范围变更</div>';
+                }
+                html += '</div>';
+                html += '</div>';
+                }
+
+                html += '<div class="player-charts">';
+                html += '<div class="player-chart-controls">';
+                html += '<span class="time-range-hint" id="player-range-hint">' + (timeRange ? '当前时间范围: ' + timeRange[0] + 's - ' + timeRange[1] + 's' : '显示全部数据') + '</span>';
+                html += '<button class="btn btn-sm btn-time-toggle' + (timeRange ? ' active' : '') + '" onclick="jclApp.applyTimeRangeToPlayer()">更新时间范围</button>';
+                html += '<button class="btn btn-sm btn-time-toggle' + (timeRange ? '' : ' active') + '" onclick="jclApp.showAllPlayerData()">显示全部</button>';
+                html += '</div>';
+                html += '</div>';
+
+                // 技能表格（标签页切换）
+                let showBuffCol = !timeRange;
+                let damageSkills = stats.damageSkills || [];
+                let healSkills = stats.healSkills || [];
+                let damageTakenSkills = stats.damageTakenSkills || [];
+                let healTakenSkills = stats.healTakenSkills || [];
+
+                function buildSkillTable(skills, totalVal, tabId, forceBuffCol) {
+                    let h = '';
+                    let maxVal = skills.length > 0 ? skills[0].damage : 1;
+                    let showBuff = (forceBuffCol !== undefined) ? forceBuffCol : showBuffCol;
+                    let label = (tabId === 'dmg') ? '伤害' : (tabId === 'takenDmg' ? '受到伤害' : (tabId === 'takenHeal' ? '受到治疗' : (tabId === 'zero' ? '数值' : '治疗量')));
+                    let isZeroTab = (tabId === 'zero');
+                    let isTakenDmg = (tabId === 'takenDmg');
+                    h += '<div class="table-wrapper"><table class="data-table"><thead><tr>';
+                    h += '<th>技能</th><th>' + label + '</th><th>占比</th><th>次数</th>';
+                    if (!isZeroTab) {
+                        h += '<th>会心</th><th>会心最小</th><th>会心最大</th><th>最小</th><th>最大</th>';
+                    }
+                    if (isTakenDmg) {
+                        h += '<th>偏离</th><th>闪避</th><th>格挡</th><th>免疫</th>';
+                    }
+                    if (showBuff) {
+                        h += '<th>buff增益总数</th>';
+                    }
+                    h += '</tr></thead><tbody>';
+                    for (let i = 0; i < skills.length; i++) {
+                        let skill = skills[i];
+                        let percent = totalVal > 0 ? (skill.damage / totalVal * 100).toFixed(1) : '0.0';
+                        let barPct = maxVal > 0 ? (skill.damage / maxVal * 100) : 0;
+                        h += '<tr style="background:linear-gradient(to right,rgba(100,150,255,0.12) ' + barPct + '%,transparent ' + barPct + '%)">';
+                        h += '<td title="' + skill.skill.replace(/"/g, '&quot;') + '">' + skill.skill + '</td>';
+                        h += '<td>' + outNum(skill.damage) + '</td>';
+                        h += '<td>' + percent + '%</td>';
+                        h += '<td>' + skill.count + '</td>';
+                        if (!isZeroTab) {
+                            h += '<td>' + skill.critCount + (skill.count > 0 ? ' (' + (skill.critCount / skill.count * 100).toFixed(1) + '%)' : '') + '</td>';
+                            h += '<td>' + (skill.critMin != null ? skill.critMin : '-') + '</td>';
+                            h += '<td>' + (skill.critMax != null ? skill.critMax : '-') + '</td>';
+                            h += '<td>' + (skill.min != null ? skill.min : '-') + '</td>';
+                            h += '<td>' + (skill.max != null ? skill.max : '-') + '</td>';
+                        }
+                        if (isTakenDmg) {
+                            h += '<td>' + (skill.missCount > 0 ? skill.missCount + ' (' + (skill.missCount / skill.count * 100).toFixed(1) + '%)' : '-') + '</td>';
+                            h += '<td>' + (skill.dodgeCount > 0 ? skill.dodgeCount + ' (' + (skill.dodgeCount / skill.count * 100).toFixed(1) + '%)' : '-') + '</td>';
+                            h += '<td>' + (skill.blockCount > 0 ? skill.blockCount + ' (' + (skill.blockCount / skill.count * 100).toFixed(1) + '%)' : '-') + '</td>';
+                            h += '<td>' + (skill.immuneCount > 0 ? skill.immuneCount + ' (' + (skill.immuneCount / skill.count * 100).toFixed(1) + '%)' : '-') + '</td>';
+                        }
+                        if (showBuff) {
+                            h += '<td class="buff-coverage-cell" data-skill="' + skill.skill.replace(/"/g, '&quot;') + '" onclick="jclApp.toggleBuffCoverage(this)">' + (skill.buffTotalCount || 0) + '</td>';
+                        }
+                        h += '</tr>';
+                    }
+                    if (skills.length === 0) {
+                        let colSpan = 4; // 技能 + label + 占比 + 次数
+                        if (!isZeroTab) colSpan += 5; // 会心 + 会心最小 + 会心最大 + 最小 + 最大
+                        if (isTakenDmg) colSpan += 4; // 偏离 + 闪避 + 格挡 + 免疫
+                        if (showBuff) colSpan += 1;
+                        h += '<tr><td colspan="' + colSpan + '" style="text-align:center;color:#888;">无数据</td></tr>';
+                    }
+                    h += '</tbody></table></div>';
+                    return h;
+                }
+
+                html += '<div class="player-skill-table">';
+                html += '<div class="skill-tabs">';
+                html += '<span class="skill-tab active" onclick="jclApp._switchSkillTab(this,\'dmg\')">伤害技能排行</span>';
+                html += '<span class="skill-tab" onclick="jclApp._switchSkillTab(this,\'heal\')">治疗技能排行</span>';
+                html += '<span class="skill-tab" onclick="jclApp._switchSkillTab(this,\'takenDmg\')">受到伤害技能表</span>';
+                html += '<span class="skill-tab" onclick="jclApp._switchSkillTab(this,\'takenHeal\')">受到治疗技能表</span>';
+                html += '</div>';
+                html += '<div class="skill-tab-panel" id="skill-tab-dmg">';
+                html += buildSkillTable(damageSkills, stats.totalDamage, 'dmg');
+                html += '</div>';
+                html += '<div class="skill-tab-panel" id="skill-tab-heal" style="display:none">';
+                html += buildSkillTable(healSkills, stats.totalHeal, 'heal');
+                html += '</div>';
+                html += '<div class="skill-tab-panel" id="skill-tab-takenDmg" style="display:none">';
+                html += buildSkillTable(damageTakenSkills, stats.damageTaken, 'takenDmg', false);
+                html += '</div>';
+                html += '<div class="skill-tab-panel" id="skill-tab-takenHeal" style="display:none">';
+                html += buildSkillTable(healTakenSkills, stats.healTaken, 'takenHeal', false);
+                html += '</div>';
+                html += '</div>';
+
+                document.getElementById('player-detail').innerHTML = html;
+            },
+
+            applyTimeRangeToPlayer: function() {
+                if (!this.selectedTarId) return;
+                let range = this.currentTimeRange;
+                if (!range || range[0] >= range[1]) return;
+                // 如果时间范围覆盖全部数据（start<=0 且 end>=总时长），等同"显示全部"
+                let totalTime = this.currentChartData ? (this.currentChartData.totalCombatTime || 999999) : 999999;
+                if (range[0] <= 0 && range[1] >= totalTime) {
+                    this.showAllPlayerData();
+                    return;
+                }
+                this.playerTimeFiltered = true;
+                this._renderPlayerDetail(this.selectedTarId, range);
+            },
+
+            showAllPlayerData: function() {
+                if (!this.selectedTarId) return;
+                this.playerTimeFiltered = false;
+                this._renderPlayerDetail(this.selectedTarId, null);
+            },
+
+            selectTeamOverview: function() {
+                this.selectedTarId = null;
+                // 高亮团队标签
+                document.querySelectorAll('.player-tag').forEach(tag => {
+                    tag.classList.remove('active');
+                });
+                document.querySelector('.team-tag').classList.add('active');
+                this._renderTeamOverview(null);
+            },
+
+            _renderTeamOverview: function(timeRange) {
+                if (!this.currentChartData || !this.processor) return;
+                let playerList = this.currentChartData.playerList;
+                let playerNames = this.currentChartData.playerNames;
+
+                // 收集所有玩家数据
+                let playersData = [];
+                let totalDamage = 0, totalHeal = 0, totalDamageTaken = 0, totalHealTaken = 0;
+
+                for (let tarId of playerList) {
+                    let stats = timeRange
+                        ? this.processor.getPlayerSkillStatsInRange(tarId, timeRange[0], timeRange[1])
+                        : this.processor.getPlayerSkillStats(tarId);
+                    if (!stats) continue;
+
+                    let totalTime = timeRange
+                        ? Math.max(1, timeRange[1] - timeRange[0])
+                        : Math.max(1, this.currentChartData.totalCombatTime || 1);
+
+                    let dps = Math.round(stats.totalDamage / totalTime);
+                    let hps = Math.round(stats.totalHeal / totalTime);
+                    let dtps = Math.round(stats.damageTaken / totalTime);
+                    let htps = Math.round(stats.healTaken / totalTime);
+
+                    // 获取技能次数
+                    let dmgSkillCount = (stats.damageSkills || []).reduce((s, sk) => s + sk.count, 0);
+                    let healSkillCount = (stats.healSkills || []).reduce((s, sk) => s + sk.count, 0);
+                    let takenDmgCount = (stats.damageTakenSkills || []).reduce((s, sk) => s + sk.count, 0);
+                    let takenHealCount = (stats.healTakenSkills || []).reduce((s, sk) => s + sk.count, 0);
+
+                    // 获取最大伤害
+                    let maxHit = 0;
+                    for (let sk of (stats.damageSkills || [])) {
+                        if (sk.max > maxHit) maxHit = sk.max;
+                    }
+
+                    let pd = {
+                        id: tarId,
+                        name: playerNames[tarId] || tarId,
+                        totalDamage: stats.totalDamage,
+                        dps: dps,
+                        totalHeal: stats.totalHeal,
+                        hps: hps,
+                        damageTaken: stats.damageTaken,
+                        dtps: dtps,
+                        healTaken: stats.healTaken,
+                        htps: htps,
+                        dmgSkillCount: dmgSkillCount,
+                        healSkillCount: healSkillCount,
+                        takenDmgCount: takenDmgCount,
+                        takenHealCount: takenHealCount,
+                        maxHit: maxHit
+                    };
+                    playersData.push(pd);
+
+                    totalDamage += stats.totalDamage;
+                    totalHeal += stats.totalHeal;
+                }
+
+                // 计算团队总秒伤和总秒治疗
+                let totalTime = timeRange
+                    ? Math.max(1, timeRange[1] - timeRange[0])
+                    : Math.max(1, this.currentChartData.totalCombatTime || 1);
+                let teamDps = Math.round(totalDamage / totalTime);
+                let teamHps = Math.round(totalHeal / totalTime);
+
+                let html = '';
+
+                // 战场信息（从文件名解析）
+                let bossName = this.processor.getBossName();
+                let serverName = this.processor.parser.getServerName();
+                let fileName = (this.processor.parser.fileName || '').replace(/\.jcl$/i, '');
+                // 去掉年月日时分秒前缀（6段以-分隔）
+                let afterDate = fileName.replace(/^\d{4}-\d{2}-\d{2}-\d{2}-\d{2}-\d{2}-/, '');
+                let mapParts = afterDate.split('-');
+                if (mapParts.length > 1) mapParts.pop(); // 去掉最后一段（BOSS名称）
+                let mapName = mapParts.join('-').replace(/\(\d+\)$/, '');
+                // 解析日期时间
+                let dtMatch = fileName.match(/^(\d{4}-\d{2}-\d{2})-(\d{2}-\d{2}-\d{2})/);
+                let fileDate = dtMatch ? dtMatch[1] : '';
+                let fileTime = dtMatch ? dtMatch[2].replace(/-/g, ':') : '';
+
+                let fullCombatTime = this.currentChartData ? (this.currentChartData.totalCombatTime || 0) : 0;
+                let durStr = fullCombatTime >= 60
+                    ? Math.floor(fullCombatTime / 60) + '分' + Math.round(fullCombatTime % 60) + '秒'
+                    : fullCombatTime.toFixed(1) + '秒';
+
+                if (bossName || mapName) {
+                    html += '<div class="battlefield-info" style="display:flex;flex-wrap:wrap;gap:8px 24px;padding:8px 0;font-size:13px;color:var(--text-secondary);border-bottom:1px solid var(--border-default);margin-bottom:12px;">';
+                    if (bossName) html += '<span>Boss: <b style="color:var(--text-heading)">' + bossName + '</b></span>';
+                    if (serverName) html += '<span>服务器: <b style="color:var(--text-heading)">' + serverName + '</b></span>';
+                    if (mapName) html += '<span>副本: <b style="color:var(--text-heading)">' + mapName + '</b></span>';
+                    if (fileDate) html += '<span>日期: <b style="color:var(--text-heading)">' + fileDate + ' ' + fileTime + '</b></span>';
+                    html += '<span>战斗时长: <b style="color:var(--text-heading)">' + durStr + '</b></span>';
+                    html += '</div>';
+                }
+
+                // 顶部统计卡片
+                html += '<div class="player-stats">';
+                html += '<div class="stat-card"><div class="stat-label">团队总伤害</div><div class="stat-value">' + outNum(totalDamage) + '</div></div>';
+                html += '<div class="stat-card"><div class="stat-label">团队总秒伤</div><div class="stat-value">' + outNum(teamDps) + '</div></div>';
+                html += '<div class="stat-card"><div class="stat-label">团队总有效治疗</div><div class="stat-value">' + outNum(totalHeal) + '</div></div>';
+                html += '<div class="stat-card"><div class="stat-label">团队每秒治疗</div><div class="stat-value">' + outNum(teamHps) + '</div></div>';
+                html += '</div>';
+
+                // 时间范围提示
+                html += '<div class="player-charts">';
+                html += '<div class="player-chart-controls">';
+                html += '<span class="time-range-hint" id="player-range-hint">' + (timeRange ? '当前时间范围: ' + timeRange[0] + 's - ' + timeRange[1] + 's' : '显示全部数据') + '</span>';
+                html += '<button class="btn btn-sm btn-time-toggle' + (timeRange ? ' active' : '') + '" onclick="jclApp.applyTimeRangeToTeam()">更新时间范围</button>';
+                html += '<button class="btn btn-sm btn-time-toggle' + (timeRange ? '' : ' active') + '" onclick="jclApp.selectTeamOverview()">显示全部</button>';
+                html += '</div>';
+                html += '</div>';
+
+                // 排名表格构建函数
+                function buildTeamRankTable(title, list, cols, barKey, targetTab) {
+                    let sorted = [...list].sort((a, b) => (b[barKey] || 0) - (a[barKey] || 0));
+                    let filtered = sorted.filter(item => (item[barKey] || 0) > 0);
+                    let maxVal = filtered.length > 0 ? filtered[0][barKey] : 1;
+                    // 计算该指标的总和，用于百分比展示
+                    let totalSum = 0;
+                    for (let item of list) totalSum += (item[barKey] || 0);
+                    let h = '<div class="overview-section"><h4>' + title + '</h4>';
+                    h += '<div class="table-wrapper"><table class="data-table rank-table"><thead><tr>';
+                    for (let c of cols) h += '<th' + (c.key === 'rank' ? ' class="col-rank"' : '') + '>' + c.label + '</th>';
+                    h += '</tr></thead><tbody>';
+                    for (let i = 0; i < filtered.length; i++) {
+                        let item = filtered[i];
+                        let barPct = (item[barKey] || 0) / maxVal * 100;
+                        h += '<tr style="background:linear-gradient(to right,rgba(100,150,255,0.12) ' + barPct + '%,transparent ' + barPct + '%)">';
+                        for (let c of cols) {
+                            if (c.key === 'rank') {
+                                h += '<td class="col-rank">' + (i + 1) + '</td>';
+                            } else if (c.key === 'name') {
+                                let iconHtml = getKungfuIconHtml(item.name, 16);
+                                let tabArg = targetTab ? ",'" + targetTab + "'" : '';
+                                h += '<td><span style="color:#4a9eff;cursor:pointer" onclick="jclApp.selectPlayer(\'' + item.id.replace(/'/g, "\\'") + '\'' + tabArg + ')">' + iconHtml + ' ' + item.name + '</span></td>';
+                            } else if (c.key === 'total') {
+                                let pct = totalSum > 0 ? ((item[barKey] || 0) / totalSum * 100).toFixed(1) : '0.0';
+                                h += '<td>' + outNum(item[barKey]) + ' <span class="rank-pct">(' + pct + '%)</span></td>';
+                            } else if (c.key === 'perSec') {
+                                h += '<td>' + outNum(item[c.perSecKey]) + '</td>';
+                            } else if (c.key === 'count') {
+                                h += '<td>' + (item[c.countKey] || 0) + '</td>';
+                            } else if (c.key === 'maxHit') {
+                                h += '<td>' + (item.maxHit > 0 ? outNum(item.maxHit) : '-') + '</td>';
+                            } else {
+                                h += '<td>' + (item[c.key] || 0) + '</td>';
+                            }
+                        }
+                        h += '</tr>';
+                    }
+                    if (filtered.length === 0) {
+                        h += '<tr><td colspan="' + cols.length + '" style="text-align:center;color:#888;">无数据</td></tr>';
+                    }
+                    h += '</tbody></table></div></div>';
+                    return h;
+                }
+
+                // 伤害排名
+                html += buildTeamRankTable('团队伤害排名', playersData, [
+                    { key: 'rank', label: '排名' },
+                    { key: 'name', label: '玩家' },
+                    { key: 'total', label: '总伤害', barKey: 'totalDamage' },
+                    { key: 'perSec', label: 'DPS', perSecKey: 'dps' },
+                    { key: 'count', label: '技能次数', countKey: 'dmgSkillCount' },
+                    { key: 'maxHit', label: '最大伤害' }
+                ], 'totalDamage', 'dmg');
+
+                // 治疗排名
+                html += buildTeamRankTable('团队有效治疗排名', playersData, [
+                    { key: 'rank', label: '排名' },
+                    { key: 'name', label: '玩家' },
+                    { key: 'total', label: '总治疗', barKey: 'totalHeal' },
+                    { key: 'perSec', label: 'HPS', perSecKey: 'hps' },
+                    { key: 'count', label: '技能次数', countKey: 'healSkillCount' }
+                ], 'totalHeal', 'heal');
+
+                // 受到伤害排名
+                html += buildTeamRankTable('团队受到伤害排名', playersData, [
+                    { key: 'rank', label: '排名' },
+                    { key: 'name', label: '玩家' },
+                    { key: 'total', label: '总承伤', barKey: 'damageTaken' },
+                    { key: 'perSec', label: 'DTPS', perSecKey: 'dtps' },
+                    { key: 'count', label: '技能次数', countKey: 'takenDmgCount' }
+                ], 'damageTaken', 'takenDmg');
+
+                // 受到治疗排名
+                html += buildTeamRankTable('团队受到治疗排名', playersData, [
+                    { key: 'rank', label: '排名' },
+                    { key: 'name', label: '玩家' },
+                    { key: 'total', label: '总承疗', barKey: 'healTaken' },
+                    { key: 'perSec', label: 'HTPS', perSecKey: 'htps' },
+                    { key: 'count', label: '技能次数', countKey: 'takenHealCount' }
+                ], 'healTaken', 'takenHeal');
+
+                document.getElementById('player-detail').innerHTML = html;
+            },
+
+            applyTimeRangeToTeam: function() {
+                let range = this.currentTimeRange;
+                if (!range || range[0] >= range[1]) return;
+                let totalTime = this.currentChartData ? (this.currentChartData.totalCombatTime || 999999) : 999999;
+                if (range[0] <= 0 && range[1] >= totalTime) {
+                    this.selectTeamOverview();
+                    return;
+                }
+                this._renderTeamOverview(range);
+            },
+
+            _toggleDmgProp: function(headerEl) {
+                let content = headerEl.parentElement.querySelector('.dmg-prop-content');
+                let arrow = headerEl.querySelector('.dmg-prop-arrow');
+                if (content.style.display === 'none') {
+                    content.style.display = 'block';
+                    arrow.textContent = '▲';
+                } else {
+                    content.style.display = 'none';
+                    arrow.textContent = '▼';
+                }
+            },
+
+            toggleBuffCoverage: function(el) {
+                let skillName = el.getAttribute('data-skill');
+                if (!skillName || !this.processor || !this.selectedTarId) return;
+
+                // 如果已有打开的弹窗且是同一个，则关闭
+                let old = document.querySelector('.buff-coverage-popup');
+                if (old) {
+                    let oldSkill = old.getAttribute('data-skill');
+                    if (oldSkill === skillName) { old.remove(); return; }
+                    else { old.remove(); }
+                }
+
+                let stats = this.processor.getPlayerSkillStats(this.selectedTarId);
+                if (!stats) return;
+                let skill = (stats.damageSkills || []).concat(stats.healSkills || [])
+                    .find(s => s.skill === skillName);
+                if (!skill || !skill.buffCoverage) return;
+                let cov = skill.buffCoverage;
+                let entries = Object.entries(cov);
+                if (entries.length === 0) return;
+                entries.sort((a, b) => b[1].count - a[1].count);
+
+                let rect = el.getBoundingClientRect();
+                let popup = document.createElement('div');
+                popup.className = 'buff-coverage-popup';
+                popup.setAttribute('data-skill', skillName);
+                let html = '<div class="cov-header">' + skillName + ' - Buff覆盖率详情</div>';
+                html += '<table><thead><tr><th>Buff</th><th>命中(带buff)</th><th>覆盖率</th></tr></thead><tbody>';
+                for (let [key, val] of entries) {
+                    let rate = skill.count > 0 ? (val.count / skill.count * 100).toFixed(1) : '0.0';
+                    html += '<tr><td>' + (val.name || key) + ' (' + key + ')</td><td>' + val.count + '</td><td>' + rate + '%</td></tr>';
+                }
+                html += '</tbody></table>';
+                html += '<button class="cov-close" onclick="var p=this.parentElement;p.remove();event.stopPropagation();">&times;</button>';
+                popup.innerHTML = html;
+                // 定位：优先右侧，空间不足时左侧
+                let popupW = 360;
+                let left = rect.right + 8;
+                if (left + popupW > window.innerWidth - 10) left = rect.left - popupW - 8;
+                if (left < 10) left = 10;
+                popup.style.left = left + 'px';
+                popup.style.top = Math.max(10, Math.min(rect.top, window.innerHeight - 420)) + 'px';
+                document.body.appendChild(popup);
+
+                // 点击外部关闭
+                let self = this;
+                let closeHandler = function(e) {
+                    if (!popup.contains(e.target) && e.target !== el) {
+                        popup.remove();
+                        document.removeEventListener('click', closeHandler);
+                    }
+                };
+                setTimeout(function() { document.addEventListener('click', closeHandler); }, 0);
+            },
+
+            _switchSkillTab: function(el, tabId) {
+                // 切换标签激活状态
+                let tabs = el.parentElement.querySelectorAll('.skill-tab');
+                tabs.forEach(t => t.classList.remove('active'));
+                el.classList.add('active');
+                // 切换面板
+                let panels = el.parentElement.parentElement.querySelectorAll('.skill-tab-panel');
+                panels.forEach(p => { p.style.display = 'none'; });
+                let panel = document.getElementById('skill-tab-' + tabId);
+                if (panel) panel.style.display = 'block';
+            },
+
+            renderBuffPlayerTags: function() {
+                if (!this.currentChartData) return;
+                let container = document.getElementById('buff-player-tags');
+                if (!container) return;
+                let html = '';
+                for (let tarId of this.currentChartData.nowNameList) {
+                    // 排除NPC/boss (ID长度为10)
+                    if (tarId && tarId.length === 10) continue;
+                    let name = this.currentChartData.playerNames[tarId] || tarId;
+                    let iconHtml = getKungfuIconHtml(name, 16);
+                    html += '<span class="player-tag" onclick="jclApp.selectBuffPlayer(\'' + tarId + '\')">' + iconHtml + name + '</span>';
+                }
+                container.innerHTML = html;
+            },
+
+            selectBuffPlayer: function(tarId) {
+                if (!this.processor) return;
+                document.querySelectorAll('#buff-player-tags .player-tag').forEach(tag => {
+                    tag.classList.remove('active');
+                });
+                let name = this.currentChartData.playerNames[tarId] || tarId;
+                document.querySelectorAll('#buff-player-tags .player-tag').forEach(tag => {
+                    if (tag.textContent.trim() === name) tag.classList.add('active');
+                });
+
+                this._selectedBuffPlayer = tarId;
+                this._buffDisplayList = [];  // 手动添加的buff列表
+                this._renderBuffDetail(tarId);
+            },
+
+            _renderBuffDetail: function(tarId) {
+                if (!this.processor) return;
+                let buffStats = this.processor.getPlayerBuffStats(tarId);
+                if (!buffStats) return;
+
+                let allBuffs = buffStats.allBuffs || [];  // 所有buff，按时间覆盖率排序
+                let displayList = this._buffDisplayList || [];
+
+                let html = '';
+                let name = this.currentChartData.playerNames[tarId] || tarId;
+
+                // 默认过滤：只显示匹配关键词的buff
+                let defaultKeywords = ['秋肃', '禅语', '号令三军', '飘黄', '皎素', '仙王蛊鼎', '振奋', '寒啸千军', '朝圣'];
+                let hasName = function(b) {
+                    let rawKey = (b.id || '') + '_' + (b.level || '');
+                    return b.name && b.name !== rawKey && !/^\d+$/.test(b.name);
+                };
+                let isDefaultBuff = function(b) {
+                    if (!hasName(b)) return false;
+                    return defaultKeywords.some(kw => b.name.includes(kw) || b.displayName.includes(kw));
+                };
+
+                // 筛选控件：下拉框显示全部buff（含无名称的），默认列表只显示关键词匹配的buff
+                html += '<div class="buff-page-controls">';
+                html += '<select id="buff-select" onchange="jclApp._onBuffSelectChange()">';
+                html += '<option value="">-- 选择Buff添加 --</option>';
+                for (let b of allBuffs) {
+                    let mark = hasName(b) ? '' : ' [无名称]';
+                    html += '<option value="' + b.key + '">' + b.displayName + mark + ' (' + b.timeCoverage.toFixed(1) + '%)</option>';
+                }
+                html += '</select>';
+                html += '<button class="btn-sm btn-time-toggle" onclick="jclApp._addBuffToList()">添加</button>';
+                html += '<button class="btn-sm btn-time-toggle" onclick="jclApp._clearBuffList()">清空</button>';
+                html += '</div>';
+
+                // 列表：手动添加模式显示已选；默认模式只显示关键词匹配的buff
+                let showList = displayList.length > 0 ? displayList : allBuffs.filter(isDefaultBuff);
+                html += '<div class="player-skill-table"><h4>' + getKungfuIconHtml(name, 18) + name + ' - Buff覆盖率</h4>';
+                html += '<div class="table-wrapper"><table class="data-table"><thead><tr>';
+                html += '<th>BuffID.Level/名称</th><th>平均层数</th><th>获取次数</th><th>最小层数</th><th>最大层数</th><th>时间覆盖率</th><th>操作</th>';
+                html += '</tr></thead><tbody>';
+
+                for (let b of showList) {
+                    html += '<tr>';
+                    html += '<td>' + b.displayName + '</td>';
+                    html += '<td>' + b.avgStack.toFixed(1) + '</td>';
+                    html += '<td>' + b.applyCount + '</td>';
+                    html += '<td>' + b.minStack + '</td>';
+                    html += '<td>' + b.maxStack + '</td>';
+                    html += '<td>' + b.timeCoverage.toFixed(1) + '%</td>';
+                    html += '<td><button class="btn-sm btn-hide-buff" onclick="jclApp._hideBuffFromList(\'' + b.key + '\')">隐藏</button></td>';
+                    html += '</tr>';
+                }
+                html += '</tbody></table></div></div>';
+
+                // 时间线图
+                if (showList.length > 0) {
+                    html += '<div class="buff-timeline-chart"><h4>Buff时间线</h4>';
+                    html += '<div id="chart-buff-timeline" class="chart-box" style="height:350px;"></div></div>';
+                }
+
+                document.getElementById('buff-detail').innerHTML = html;
+
+                // 渲染时间线图
+                if (showList.length > 0) {
+                    setTimeout(() => {
+                        if (this.charts.charts['buffTimeline'] && !this.charts.charts['buffTimeline'].isDisposed()) {
+                            this.charts.charts['buffTimeline'].dispose();
+                        }
+                        this._renderBuffTimeline(tarId, showList);
+                    }, 100);
+                }
+            },
+
+            _onBuffSelectChange: function() {
+                // 下拉选择变化，不做自动操作
+            },
+
+            _addBuffToList: function() {
+                let sel = document.getElementById('buff-select');
+                if (!sel || !sel.value) return;
+                let buffStats = this.processor.getPlayerBuffStats(this._selectedBuffPlayer);
+                if (!buffStats) return;
+                let buff = buffStats.allBuffs.find(b => b.key === sel.value);
+                if (!buff) return;
+                // 如果当前是默认显示模式，先把默认列表加载进来
+                if (!this._buffDisplayList || this._buffDisplayList.length === 0) {
+                    let allBuffs = buffStats.allBuffs || [];
+                    let defaultKeywords = ['秋肃', '禅语', '号令三军', '飘黄', '皎素', '仙王蛊鼎', '振奋', '寒啸千军', '朝圣'];
+                    this._buffDisplayList = allBuffs.filter(function(b) {
+                        let rawKey = (b.id || '') + '_' + (b.level || '');
+                        let hasName = b.name && b.name !== rawKey && !/^\d+$/.test(b.name);
+                        if (!hasName) return false;
+                        return defaultKeywords.some(kw => b.name.includes(kw) || b.displayName.includes(kw));
+                    });
+                }
+                if (!this._buffDisplayList.find(b => b.key === buff.key)) {
+                    this._buffDisplayList.push(buff);
+                }
+                this._renderBuffDetail(this._selectedBuffPlayer);
+            },
+
+            _hideBuffFromList: function(buffKey) {
+                let buffStats = this.processor.getPlayerBuffStats(this._selectedBuffPlayer);
+                if (!buffStats) return;
+                // 如果当前是默认显示模式，先把默认列表加载进来
+                if (!this._buffDisplayList || this._buffDisplayList.length === 0) {
+                    let allBuffs = buffStats.allBuffs || [];
+                    let defaultKeywords = ['秋肃', '禅语', '号令三军', '飘黄', '皎素', '仙王蛊鼎', '振奋', '寒啸千军', '朝圣'];
+                    this._buffDisplayList = allBuffs.filter(function(b) {
+                        let rawKey = (b.id || '') + '_' + (b.level || '');
+                        let hasName = b.name && b.name !== rawKey && !/^\d+$/.test(b.name);
+                        if (!hasName) return false;
+                        return defaultKeywords.some(kw => b.name.includes(kw) || b.displayName.includes(kw));
+                    });
+                }
+                this._buffDisplayList = this._buffDisplayList.filter(b => b.key !== buffKey);
+                this._renderBuffDetail(this._selectedBuffPlayer);
+            },
+
+            _clearBuffList: function() {
+                this._buffDisplayList = [];
+                this._renderBuffDetail(this._selectedBuffPlayer);
+            },
+
+            _renderBuffTimeline: function(tarId, buffList) {
+                let dom = document.getElementById('chart-buff-timeline');
+                if (!dom || !this.processor) return;
+                let chart = echarts.init(dom);
+                this.charts.charts['buffTimeline'] = chart;
+                let timelines = this.processor.getBuffTimelines(tarId, buffList.map(b => b.key));
+                let totalTime = this.currentChartData.totalCombatTime || 300;
+
+                let categories = timelines.map(t => t.displayName);
+
+                // 每个buff作为一个custom系列，各自用renderItem画分段矩形
+                let series = [];
+                for (let i = 0; i < timelines.length; i++) {
+                    let tl = timelines[i];
+                    let catIndex = i;  // Y轴类别索引
+                    let cattlColor = tl.color || '#6ac';
+                    series.push({
+                        type: 'custom',
+                        name: tl.displayName,
+                        data: tl.segments.map(seg => [seg.start, seg.end]),
+                        renderItem: function(params, api) {
+                            let segStart = api.value(0);
+                            let segEnd = api.value(1);
+                            let xStart = api.coord([segStart, catIndex]);
+                            let xEnd = api.coord([segEnd, catIndex]);
+                            let y = api.coord([0, catIndex]);
+                            let height = api.size([0, 1])[1] * 0.6;
+                            return {
+                                type: 'rect',
+                                shape: {
+                                    x: xStart[0],
+                                    y: y[1] - height / 2,
+                                    width: Math.max(xEnd[0] - xStart[0], 2),
+                                    height: height
+                                },
+                                style: { fill: cattlColor, stroke: null, opacity: 0.85 }
+                            };
+                        }
+                    });
+                }
+
+                let cs = getComputedStyle(document.documentElement);
+                let textColor = cs.getPropertyValue('--text-heading').trim() || '#ccc';
+                let axisColor = cs.getPropertyValue('--text-secondary').trim() || '#aaa';
+                let splitColor = cs.getPropertyValue('--border-default').trim() || '#2a2a4a';
+                let bgColor = cs.getPropertyValue('--bg-card').trim() || '#1a1a2e';
+
+                let option = {
+                    title: { text: 'Buff时间线', left: 'center', textStyle: { color: textColor, fontSize: 16 } },
+                    legend: { show: false },
+                    tooltip: {
+                        trigger: 'item',
+                        formatter: function(params) {
+                            return params.seriesName + '<br/>' + params.value[0].toFixed(1) + 's - ' + params.value[1].toFixed(1) + 's';
+                        }
+                    },
+                    grid: { left: 180, right: 20, top: 40, bottom: 30 },
+                    xAxis: {
+                        type: 'value',
+                        min: 0,
+                        max: totalTime,
+                        axisLabel: { color: axisColor, fontSize: 13, formatter: v => v.toFixed(1) + 's' },
+                        splitLine: { lineStyle: { color: splitColor } }
+                    },
+                    yAxis: {
+                        type: 'category',
+                        data: categories,
+                        axisLabel: { color: axisColor, fontSize: 14, width: 160, overflow: 'truncate' },
+                        axisTick: { show: false },
+                        axisLine: { show: false }
+                    },
+                    series: series,
+                    backgroundColor: bgColor
+                };
+                chart.setOption(option);
+            },
+
+            exportCSV: function() {
+                if (!this.processor) return;
+                let csv = this.processor.exportCSV();
+                let blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+                let url = URL.createObjectURL(blob);
+                let link = document.createElement('a');
+                link.href = url;
+                let name = this.currentFileName.replace(/\.jcl$/i, '.csv');
+                link.download = name;
+                link.click();
+                URL.revokeObjectURL(url);
+            },
+
+            // ==================== 玩家装备 ====================
+
+            renderEquipPlayerTags: function() {
+                let container = document.getElementById('equip-player-tags');
+                if (!this.processor) return;
+                let equipData = this.processor.getEquipmentData();
+                if (!equipData || !equipData.players || equipData.players.length === 0) {
+                    container.innerHTML = '<div class="placeholder-text">没有玩家装备数据</div>';
+                    return;
+                }
+                let html = '';
+                for (let p of equipData.players) {
+                    let cleanName = (p.name || p.id).replace(/#+$/, '');
+                    let kfSuffix = (p.kungfuName || '');  // kungfuName 已有 # 前缀
+                    let displayName = cleanName + kfSuffix;
+                    let fullNameForIcon = cleanName + (kfSuffix || '#');
+                    let iconHtml = getKungfuIconHtml(fullNameForIcon, 16);
+                    html += '<span class="player-tag" onclick="jclApp.selectEquipPlayer(\'' + p.id.replace(/'/g, "\\'") + '\')">' +
+                        iconHtml + displayName + ' <small>(' + p.equipScore + ')</small></span>';
+                }
+                container.innerHTML = html;
+            },
+
+            selectEquipPlayer: function(playerId) {
+                if (!this.processor) return;
+                let equipData = this.processor.getEquipmentData();
+                if (!equipData) return;
+                let p = equipData.players.find(x => x.id === playerId);
+                if (!p) return;
+
+                let container = document.getElementById('equip-detail');
+                let html = '';
+
+                // 高亮标签 - 格式: 名字#心法
+                let cleanName = (p.name || p.id).replace(/#+$/, '');
+                let kfSuffix = (p.kungfuName || '');  // kungfuName 已有 # 前缀
+                let tagId = cleanName + (kfSuffix || '#');
+                document.querySelectorAll('#equip-player-tags .player-tag').forEach(tag => {
+                    tag.classList.remove('active');
+                });
+                document.querySelectorAll('#equip-player-tags .player-tag').forEach(tag => {
+                    if (tag.textContent.trim().startsWith(cleanName)) tag.classList.add('active');
+                });
+
+                let fullNameForIcon = cleanName + (kfSuffix || '#');
+                let iconHtml = getKungfuIconHtml(fullNameForIcon, 18);
+                html += '<div class="equip-detail-section">';
+                html += '<h3>' + iconHtml + cleanName + kfSuffix + ' 装备信息</h3>';
+
+                // 基本信息卡片
+                html += '<div class="player-stats" style="margin-bottom:16px;">';
+                html += '<div class="stat-card"><div class="stat-label">装备分</div><div class="stat-value">' + p.equipScore + '</div></div>';
+                html += '<div class="stat-card"><div class="stat-label">心法</div><div class="stat-value" style="font-size:14px;">' + (p.kungfuName || p.kungfuId || '-') + '</div></div>';
+                html += '<div class="stat-card"><div class="stat-label">势力ID</div><div class="stat-value" style="font-size:14px;">' + (p.forceId || '-') + '</div></div>';
+                html += '<div class="stat-card"><div class="stat-label">GUID</div><div class="stat-value" style="font-size:14px;">' + (p.szGUID || '-') + '</div></div>';
+                html += '</div>';
+
+                // 装备列表 - 图标网格展示
+                html += '<div class="equip-detail-section">';
+                html += '<h4>装备列表</h4>';
+                if (p._parsedEquip && p._parsedEquip.length > 0) {
+                    html += '<div class="equip-grid" id="equip-grid">';
+                    // 按 position 排序
+                    let sortedEquip = [...p._parsedEquip].sort((a, b) => parseInt(a.position) - parseInt(b.position));
+                    for (let eq of sortedEquip) {
+                        if (eq.type === '0' || eq.id === '0') continue; // 跳过空装备位
+                        html += this._renderEquipCard(eq);
+                    }
+                    html += '</div>';
+                } else {
+                    html += '<div class="equip-raw-text"><pre>' + (p.aEquip || '(空)') + '</pre></div>';
+                }
+                html += '</div>';
+
+                // 奇穴列表 - 图标方格展示
+                html += '<div class="equip-detail-section">';
+                html += '<h4>奇穴列表 (aTalent)</h4>';
+                if (p._parsedTalents && p._parsedTalents.length > 0) {
+                    html += '<div class="talent-grid">';
+                    // 按position排序
+                    let sorted = [...p._parsedTalents].sort((a, b) => parseInt(a.position) - parseInt(b.position));
+                    for (let t of sorted) {
+                        html += this._renderTalentCard(t);
+                    }
+                    html += '</div>';
+                }
+                html += '<div class="equip-raw-text" style="margin-top:8px;">';
+                html += '<pre>' + (p.aTalent || '(空)') + '</pre>';
+                html += '</div>';
+                html += '</div>';
+
+                html += '</div>';
+
+                container.innerHTML = html;
+
+                // 异步加载技能图标和名称
+                this._loadTalentSkillInfo(p._parsedTalents || []);
+                // 异步加载装备图标和名称
+                this._loadEquipItemInfo(p._parsedEquip || []);
+            },
+
+            // 渲染单个奇穴卡片
+            _renderTalentCard: function(t) {
+                // 先从缓存查找技能名称和图标
+                let skillInfo = this._lookupCachedSkill(t.skillId, t.level);
+                let skillName = '';
+                let iconUrl = '';
+                if (skillInfo) {
+                    // 兼容旧缓存格式：Name可能包含#IconID后缀
+                    let name = skillInfo.Name || '';
+                    let iconId = skillInfo.IconID || '';
+                    if (!iconId && name.includes('#')) {
+                        let parts = name.split('#');
+                        name = parts[0];
+                        iconId = parts[1] || '';
+                    }
+                    skillName = name || t.skillId;
+                    if (iconId) {
+                        iconUrl = 'https://icon.jx3box.com/icon/' + iconId + '.png';
+                    }
+                } else {
+                    skillName = t.skillId || '?';
+                }
+
+                let skillDesc = (skillInfo && skillInfo.Desc) ? skillInfo.Desc : '';
+                let html = '<div class="talent-card" data-skill-id="' + t.skillId + '" data-level="' + t.level + '" data-skill-desc="' + this._escapeAttr(skillDesc) + '">';
+                html += '<span class="talent-tooltip"><b>' + this._escapeHtml(skillName) + '</b><br>' + this._escapeHtml(skillDesc) + '</span>';
+                html += '<div class="talent-card-icon">';
+                if (iconUrl) {
+                    html += '<img src="' + iconUrl + '" alt="' + skillName + '" onerror="this.style.display=\'none\'" />';
+                }
+                html += '</div>';
+                html += '<div class="talent-card-info">';
+                html += '<span class="talent-card-id">' + t.skillId + '</span>';
+                html += '<span class="talent-card-name">' + skillName + '</span>';
+                html += '</div>';
+                html += '</div>';
+                return html;
+            },
+
+            // 从缓存查找技能信息
+            _lookupCachedSkill: function(skillId, level) {
+                if (!this.api) return null;
+                let cache = this.api.cache.skill;
+                let key = skillId + '_' + (level || '1');
+                if (cache[key] && cache[key].Name) return cache[key];
+                key = skillId + '_0';
+                if (cache[key] && cache[key].Name) return cache[key];
+                return null;
+            },
+
+            _escapeHtml: function(str) {
+                return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+            },
+
+            _escapeAttr: function(str) {
+                return String(str).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+            },
+
+            // 异步加载奇穴技能图标和名称
+            _loadTalentSkillInfo: async function(talents) {
+                if (!talents || talents.length === 0 || !this.api) return;
+
+                let batchIds = [];
+                for (let t of talents) {
+                    let key = t.skillId + '_' + (t.level || '1');
+                    if (!this.api.cache.skill[key]) {
+                        batchIds.push(key);
+                    }
+                }
+
+                if (batchIds.length > 0) {
+                    await this.api.batchGetSkillInfo(batchIds);
+                }
+
+                // 更新DOM中的技能名称和图标
+                let cards = document.querySelectorAll('.talent-card');
+                for (let card of cards) {
+                    let skillId = card.getAttribute('data-skill-id');
+                    let level = card.getAttribute('data-level') || '1';
+                    let skillInfo = this._lookupCachedSkill(skillId, level);
+                    if (!skillInfo) continue;
+
+                    // 兼容旧缓存：从Name提取真实名称和IconID
+                    let name = skillInfo.Name || '';
+                    let iconId = skillInfo.IconID || '';
+                    if (!iconId && name.includes('#')) {
+                        let parts = name.split('#');
+                        name = parts[0];
+                        iconId = parts[1] || '';
+                    }
+
+                    let nameEl = card.querySelector('.talent-card-name');
+                    if (nameEl && name) {
+                        nameEl.textContent = name;
+                    }
+
+                    // 更新浮动提示框
+                    let tooltipEl = card.querySelector('.talent-tooltip');
+                    if (tooltipEl) {
+                        let desc = skillInfo.Desc || '';
+                        tooltipEl.innerHTML = '<b>' + this._escapeHtml(name) + '</b><br>' + this._escapeHtml(desc);
+                        card.setAttribute('data-skill-desc', this._escapeAttr(desc));
+                    }
+
+                    let iconEl = card.querySelector('.talent-card-icon');
+                    if (iconEl && iconId) {
+                        let iconUrl = 'https://icon.jx3box.com/icon/' + iconId + '.png';
+                        if (!iconEl.querySelector('img')) {
+                            let img = document.createElement('img');
+                            img.src = iconUrl;
+                            img.alt = name;
+                            img.onerror = function() { this.style.display = 'none'; };
+                            iconEl.appendChild(img);
+                        }
+                    }
+                }
+            },
+
+            // 渲染单个装备卡片
+            _renderEquipCard: function(eq) {
+                let key = eq.type + '_' + eq.id;
+                let html = '<div class="equip-card" data-item-key="' + key + '">';
+                html += '<span class="equip-tooltip"></span>';
+                html += '<div class="equip-card-icon">';
+                html += '<img src="https://icon.jx3box.com/icon/0.png" alt="" />';
+                html += '</div>';
+                html += '<div class="equip-card-info">';
+                html += '<span class="equip-card-name">' + eq.id + '</span>';
+                html += '<span class="equip-card-pos">位' + eq.position + '</span>';
+                html += '</div>';
+                html += '</div>';
+                return html;
+            },
+
+            // 异步加载装备图标和名称
+            _loadEquipItemInfo: async function(equips) {
+                if (!equips || equips.length === 0 || !this.api) return;
+
+                let itemList = [];
+                for (let eq of equips) {
+                    if (!eq.type || eq.type === '0' || !eq.id || eq.id === '0') continue;
+                    itemList.push({ type: eq.type, id: eq.id });
+                }
+
+                if (itemList.length === 0) return;
+
+                let itemCache = await this.api.batchGetItemInfo(itemList);
+
+                // 更新DOM中的装备名称和图标
+                let cards = document.querySelectorAll('.equip-card');
+                for (let card of cards) {
+                    let key = card.getAttribute('data-item-key');
+                    if (!key) continue;
+                    let itemInfo = itemCache[key];
+                    if (!itemInfo) continue;
+
+                    // 更新名称
+                    let nameEl = card.querySelector('.equip-card-name');
+                    if (nameEl && itemInfo.Name) {
+                        nameEl.textContent = itemInfo.Name;
+                        // 根据品质设置颜色
+                        let quality = parseInt(itemInfo.Quality) || 1;
+                        nameEl.style.color = this._equipQualityColor(quality);
+                    }
+
+                    // 更新图标
+                    if (itemInfo.IconID) {
+                        let iconEl = card.querySelector('.equip-card-icon img');
+                        if (iconEl) {
+                            iconEl.src = 'https://icon.jx3box.com/icon/' + itemInfo.IconID + '.png';
+                        }
+                    }
+
+                    // 构建详情tooltip内容
+                     let tooltipHtml = this._buildEquipTooltip(itemInfo);
+                     let tooltipEl = card.querySelector('.equip-tooltip');
+                     if (tooltipEl) {
+                         tooltipEl.innerHTML = tooltipHtml;
+                     }
+                }
+            },
+
+            // 根据品质返回颜色
+            _equipQualityColor: function(quality) {
+                let colors = {
+                    1: '#9d9d9d',  // 灰
+                    2: '#1eff00',  // 绿
+                    3: '#0070dd',  // 蓝
+                    4: '#a335ee',  // 紫
+                    5: '#ff8000',  // 橙
+                    6: '#e5cc80',  // 金
+                };
+                return colors[quality] || '#9d9d9d';
+            },
+
+            // 构建装备详情tooltip
+            _buildEquipTooltip: function(item) {
+                if (!item) return '';
+                let parts = [];
+                let quality = parseInt(item.Quality) || 1;
+                let nameColor = this._equipQualityColor(quality);
+
+                // 名称
+                parts.push('<div class="equip-tt-name" style="color:' + nameColor + '">' + this._escapeHtml(item.Name || '') + '</div>');
+
+                // 类型标签
+                if (item.EquipUsage === 1) {
+                    parts.push('<div class="equip-tt-usage">秘境挑战</div>');
+                }
+                if (item.TypeLabel) {
+                    parts.push('<div class="equip-tt-type">' + this._escapeHtml(item.TypeLabel) + '</div>');
+                }
+
+                // 绑定类型
+                let bindTexts = { 3: '不可交易', 1: '拾取绑定', 2: '装备绑定' };
+                let bindText = bindTexts[item.BindType] || '';
+                if (bindText) {
+                    parts.push('<div class="equip-tt-bind">' + bindText + '</div>');
+                }
+
+                // 属性
+                if (item.attributes && item.attributes.length > 0) {
+                    parts.push('<div class="equip-tt-attrs">');
+                    for (let attr of item.attributes) {
+                        let cls = attr.color || 'white';
+                        let label = this._cleanEquipAttrLabel(attr.label || '', cls);
+                        parts.push('<div class="equip-tt-attr equip-tt-attr-' + cls + '">' + label + '</div>');
+                    }
+                    parts.push('</div>');
+                }
+
+                // 镶嵌孔
+                if (item.Diamonds && item.Diamonds.length > 0) {
+                    parts.push('<div class="equip-tt-diamonds">');
+                    for (let d of item.Diamonds) {
+                        parts.push('<div class="equip-tt-diamond"><span class="equip-tt-square"></span>' + this._escapeHtml(d) + '</div>');
+                    }
+                    parts.push('</div>');
+                }
+
+                // 需要等级
+                if (item.RequireLevel) {
+                    parts.push('<div class="equip-tt-req">需要等级' + item.RequireLevel + '</div>');
+                }
+
+                // 耐久度
+                if (item.MaxDurability) {
+                    parts.push('<div class="equip-tt-durability">最大耐久度' + item.MaxDurability + '</div>');
+                }
+
+                // 品质等级
+                if (item.Level) {
+                    parts.push('<div class="equip-tt-level equip-tt-level-q' + quality + '">品质等级' + item.Level + '</div>');
+                }
+
+                // 推荐门派
+                if (item.Recommend && typeof item.Recommend === 'string') {
+                    parts.push('<div class="equip-tt-recommend">推荐：' + this._escapeHtml(item.Recommend) + '</div>');
+                }
+
+                return parts.join('');
+            },
+
+            // 清理装备属性文本（去除 <text>text="..." 包裹）
+            _cleanEquipAttrLabel: function(label, color) {
+                if (!label) return '';
+                // 匹配 <text>text="..." 格式，使用 " font= 作为结束定界符避免内容中引号干扰
+                let match = label.match(/<[Tt]ext>\s*text\s*=\s*"([\s\S]*?)"\s*font=/);
+                if (match) {
+                    let text = match[1]
+                        .replace(/\\n/g, '')
+                        .replace(/\\"/g, '"')
+                        .replace(/\\'/g, "'");
+                    return this._escapeHtml(text);
+                }
+                return this._escapeHtml(label);
+            },
+
+            // ==================== 百战数据 ====================
+
+            renderBaizhanData: function() {
+                let container = document.getElementById('baizhan-content');
+                if (!this.processor) {
+                    container.innerHTML = '<div class="placeholder-text">请先加载JCL文件</div>';
+                    return;
+                }
+
+                let data = this.processor.getBaizhanData();
+                if (!data || !data.hasData) {
+                    container.innerHTML = '<div class="placeholder-text">没有找到百战相关数据，所生成log可能为空</div>';
+                    return;
+                }
+
+                let t = data.totals;
+                let html = '';
+
+                // 团队总数据
+                html += '<div class="baizhan-section">';
+                html += '<h3>百战数据统计</h3>';
+                html += '<div class="baizhan-summary-line">战斗时间（分.秒）：' + data.combatTime + '</div>';
+
+                html += '<h4 style="margin-top:16px;">团队总数据</h4>';
+                html += '<div class="baizhan-grid">';
+                html += '<div class="baizhan-card">';
+                html += '<div class="baizhan-card-label">团队总伤害</div>';
+                html += '<div class="baizhan-card-value">' + outNum(t.totalDps) + '</div>';
+                html += '<div class="baizhan-card-sub">百战技能 ' + t.baizhanPercent + '% | 击破破绽 ' + t.pozhanPercent + '%</div>';
+                html += '</div>';
+
+                html += '<div class="baizhan-card">';
+                html += '<div class="baizhan-card-label">精神打击</div>';
+                html += '<div class="baizhan-card-value">' + outNum(t.totalJinshenDaji) + '</div>';
+                html += '</div>';
+                html += '<div class="baizhan-card">';
+                html += '<div class="baizhan-card-label">耐力打击</div>';
+                html += '<div class="baizhan-card-value">' + outNum(t.totalNailiDaji) + '</div>';
+                html += '</div>';
+                html += '<div class="baizhan-card">';
+                html += '<div class="baizhan-card-label">精神回复</div>';
+                html += '<div class="baizhan-card-value">' + outNum(t.totalJinshenHuifu) + '</div>';
+                html += '</div>';
+                html += '<div class="baizhan-card">';
+                html += '<div class="baizhan-card-label">耐力回复</div>';
+                html += '<div class="baizhan-card-value">' + outNum(t.totalNailiHuifu) + '</div>';
+                html += '</div>';
+                html += '</div>';  // baizhan-grid
+                html += '</div>';  // baizhan-section
+
+                // 个人玩家数据表
+                html += '<div class="baizhan-section" style="margin-top:20px;">';
+                html += '<h4>个人玩家数据 (' + data.playerCount + '人)</h4>';
+                html += '<div class="table-wrapper"><table class="data-table baizhan-table"><thead><tr>';
+                html += '<th>玩家</th><th>总伤害（占比）</th>';
+                html += '<th>破绽伤害（占比）</th><th>击破次数</th>';
+                html += '<th>有效治疗（占比）</th>';
+                html += '<th>精神打击（占总比）</th>';
+                html += '<th>耐力打击（占总比）</th>';
+                html += '<th>精神回复（占总比）</th>';
+                html += '<th>耐力回复（占总比）</th>';
+                html += '</tr></thead><tbody>';
+
+                for (let p of data.players) {
+                    html += '<tr>';
+                    html += '<td>' + getKungfuIconHtml(p.name, 16) + ' ' + p.name + '</td>';
+                    html += '<td>' + outNum(p.totalDps) + '（' + p.dpsPercent + '%）</td>';
+                    html += '<td>' + outNum(p.pozhanDmg) + '（' + p.pozhanPercent + '%）</td>';
+                    html += '<td>' + p.pozhanCount + '</td>';
+                    html += '<td>' + outNum(p.totalHeal) + '（' + p.healPercent + '%）</td>';
+                    html += '<td>' + outNum(p.jinshenDaji) + '（' + p.jinshenDajiPercent + '%）</td>';
+                    html += '<td>' + outNum(p.nailiDaji) + '（' + p.nailiDajiPercent + '%）</td>';
+                    html += '<td>' + outNum(p.jinshenHuifu) + '（' + p.jinshenHuifuPercent + '%）</td>';
+                    html += '<td>' + outNum(p.nailiHuifu) + '（' + p.nailiHuifuPercent + '%）</td>';
+                    html += '</tr>';
+
+                    // 百战技能详情行
+                    if (p.skillDetails && p.skillDetails.length > 0) {
+                        html += '<tr class="baizhan-skill-detail-row">';
+                        html += '<td colspan="9" style="padding:6px 12px;font-size:13px;color:var(--text-secondary);">';
+                        html += '<strong>百战技能详情：</strong> ' + p.skillDetails.join(' ｜ ');
+                        html += '</td></tr>';
+                    }
+                }
+
+                html += '</tbody></table></div>';
+                html += '</div>';
+
+                container.innerHTML = html;
+            },
+
+            // ==================== 重伤统计 ====================
+
+            renderDeathStats: function() {
+                let container = document.getElementById('death-stats-content');
+                if (!this.processor) {
+                    container.innerHTML = '<div class="placeholder-text">请先加载JCL文件</div>';
+                    return;
+                }
+                let deathList = this.processor.getDeathStats();
+                if (!deathList || deathList.length === 0) {
+                    container.innerHTML = '<div class="placeholder-text">无重伤记录</div>';
+                    return;
+                }
+
+                let html = '';
+                html += '<div class="player-stats" style="margin-bottom:16px;">';
+                html += '<div class="stat-card"><div class="stat-label">重伤次数</div><div class="stat-value">' + deathList.length + '</div><div class="stat-sub">全团总计</div></div>';
+                html += '</div>';
+
+                html += '<div class="player-skill-table"><div class="table-wrapper"><table class="data-table"><thead><tr>';
+                html += '<th style="width:5%">#</th>';
+                html += '<th style="width:15%">战斗时间</th>';
+                html += '<th style="width:15%">重伤玩家</th>';
+                html += '<th style="width:15%">击杀者</th>';
+                html += '<th>详情</th>';
+                html += '</tr></thead><tbody>';
+
+                for (let i = 0; i < deathList.length; i++) {
+                    let d = deathList[i];
+                    let rowId = 'death-detail-' + i;
+                    html += '<tr>';
+                    html += '<td>' + (i + 1) + '</td>';
+                    html += '<td>' + d.deathTimeStr + '</td>';
+                    html += '<td>' + getKungfuIconHtml(d.playerName, 16) + ' ' + d.playerName + '</td>';
+                    html += '<td>' + (d.killerName || '-') + '</td>';
+                    html += '<td>';
+                    if (d.damageSequence.length > 0) {
+                        html += '<span class="death-toggle" onclick="jclApp._toggleDeathDetail(\'' + rowId + '\')" style="color:#4a9eff;cursor:pointer;user-select:none;">&#9654; 展开</span>';
+                    } else {
+                        html += '<span style="color:#666;">无记录</span>';
+                    }
+                    html += '</td>';
+                    html += '</tr>';
+
+                    // 折叠的伤害明细行
+                    if (d.damageSequence.length > 0) {
+                        html += '<tr id="' + rowId + '" style="display:none;">';
+                        html += '<td colspan="5" style="padding:0;">';
+                        html += '<div style="padding:8px 12px;background:rgba(0,0,0,0.15);">';
+                        html += '<table style="width:100%;font-size:13px;border-collapse:collapse;">';
+                        html += '<thead><tr style="color:#aaa;">';
+                        html += '<th style="width:6%;text-align:left;">#</th>';
+                        html += '<th style="width:12%;text-align:left;">时间</th>';
+                        html += '<th style="width:16%;text-align:left;">释放者</th>';
+                        html += '<th style="text-align:left;">技能</th>';
+                        html += '<th style="text-align:left;">技能详情</th>';
+                        html += '</tr></thead><tbody>';
+                        for (let j = 0; j < d.damageSequence.length; j++) {
+                            let dm = d.damageSequence[j];
+                            html += '<tr style="border-bottom:1px solid rgba(255,255,255,0.05);">';
+                            html += '<td>' + (d.damageSequence.length - j) + '</td>';
+                            html += '<td>' + dm.time + '</td>';
+                            html += '<td>' + dm.caster + '</td>';
+                            html += '<td>' + dm.skill + (dm.isCrit ? ' <span style="color:#ff6b6b;">(会心)</span>' : '') + '</td>';
+                            html += '<td>' + (dm.skillLog || '-') + '</td>';
+                            html += '</tr>';
+                        }
+                        html += '</tbody></table>';
+                        html += '<div style="padding:6px 0 0 0;color:#c62828;font-weight:bold;font-size:13px;">死亡时间: ' + d.deathTimeStr + '（' + d.deathTime.toFixed(2) + 's）' + (d.killerName ? ' · 击杀者: ' + d.killerName : '') + '</div>';
+                        html += '</div>';
+                        html += '</td></tr>';
+                    }
+                }
+                html += '</tbody></table></div></div>';
+
+                container.innerHTML = html;
+            },
+
+            _toggleDeathDetail: function(rowId) {
+                let row = document.getElementById(rowId);
+                if (!row) return;
+                let toggle = row.previousElementSibling.querySelector('.death-toggle');
+                if (row.style.display === 'none') {
+                    row.style.display = '';
+                    if (toggle) toggle.innerHTML = '&#9660; 收起';
+                } else {
+                    row.style.display = 'none';
+                    if (toggle) toggle.innerHTML = '&#9654; 展开';
+                }
+            }
+        };
+
+        // 初始化应用
+        document.addEventListener('DOMContentLoaded', () => {
+            jclApp.init();
+        });
+    </script>
+</body>
+</html>
