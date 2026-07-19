@@ -3,4 +3,5 @@ __pycache__/
 jcl-test/
 jx3dat-test/
 logsdat-test/
-jcl-old/output/
+jcl-old/
+MY_Recount/
